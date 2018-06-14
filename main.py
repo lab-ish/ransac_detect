@@ -7,6 +7,7 @@
 #
 
 import numpy as np
+import matplotlib.pyplot as plt
 
 import ransac
 
@@ -39,3 +40,11 @@ if __name__ == '__main__':
     # load sound map data
     soundmap = np.loadtxt(args.infile, usecols=[1,3])
     r = ransac.Ransac(soundmap)
+
+    target, rand_sample, opt = r.ransac(400)
+    points = r.model(target[:,0], opt)
+    plt.plot(target[:,0], target[:,1], '.')
+    plt.plot(rand_sample[:,0], rand_sample[:,1], 'o')
+    plt.plot(target[:,0], points, '-')
+    plt.ylim([-2,2])
+    plt.show()

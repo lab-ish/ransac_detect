@@ -44,7 +44,7 @@ class Ransac():
         return
 
     #--------------------------------------------------
-    def ransac(self, offset):
+    def ransac(self, offset, final_fitting=True):
         # check offset range
         if offset >= self.max_offset:
             return None
@@ -61,18 +61,30 @@ class Ransac():
         rand_samples = rand_samples.reshape(-1,self.model_deg,2)
 
         opts = []
-        points = []
+        curve_points = []
         for i in range(self.trials):
             # estimate curve
             opt = self.fit(rand_samples[i,:,:], time_shift)
             # calculate points on the curve
             point = self.model(target[:,0], opt)
             opts.append(opt)
-            points.append(point)
+            curve_points.append(point)
         opts = np.array(opts)
-        points = np.array(points)
+        curve_points = np.array(curve_points)
 
-        return target, rand_samples, opts
+        # calculate Euclidean distance between curve and data points
+        diff = curve_points - np.tile(target[:,1], (self.trials,1))
+        diff = np.sqrt(np.sum(diff**2, axis=1))
+        # find the best one
+        best = np.argmin(diff)
+
+        if not final_fitting:
+            return target, rand_samples[best], opts[best]
+            # return opts[best]
+
+        # final fitting with points near the initially estimated curve
+
+        return target, rand_samples[best], opts[best]
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
