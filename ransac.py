@@ -78,11 +78,11 @@ class Ransac():
         # find the best one
         best = np.argmin(np.sum(diff**2, axis=1))
 
-        # if not final_fitting:
-        #     return opts[best], target, rand_samples[best], diff
+        if not final_fitting:
+            return opts[best], best, target, rand_samples[best], diff, np.array([[None, None]])
 
         # final fitting with points near the initially estimated curve
-        sub_opt_points = target[(np.abs(diff[best,:]) < 0.5),:]
+        sub_opt_points = target[(np.abs(diff[best,:]) < 0.1),:]
         opt = self.fit(sub_opt_points, time_shift)
 
         return opts[best], best, target, rand_samples[best], diff, sub_opt_points
