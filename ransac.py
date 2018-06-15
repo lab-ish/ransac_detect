@@ -21,7 +21,7 @@ class Ransac():
 
         self.c          = 340.0               # sound speed in air
         self.model      = self.model_func     # fitting model function
-        self.model_deg  = 2                   # model degree of freedom
+        self.num_samp   = 2                   # number of random sampling in RANSAC
 
         # drop useless data
         max_delay = (self.D / self.c) * 1.2 * 1e3
@@ -56,9 +56,10 @@ class Ransac():
             return None
 
         # random sampling for self.trials times
-        rand_samples = target[np.random.randint(0,target.shape[0],self.trials*self.model_deg),:]
-        # group every self.model_deg
-        rand_samples = rand_samples.reshape(-1,self.model_deg,2)
+        rand_idx = np.random.randint(0,target.shape[0],self.trials*self.num_samp)
+        rand_samples = target[rand_idx,:]
+        # group every self.num_samp
+        rand_samples = rand_samples.reshape(-1,self.num_samp,2)
 
         opts = []
         curve_points = []
@@ -70,32 +71,32 @@ class Ransac():
             opts.append(opt)
             curve_points.append(point)
         opts = np.array(opts)
-        curve_points = np.array(curve_points)
+        curve_points = np.array(curve_points)*1e3
 
         # calculate Euclidean distance between curve and data points
         diff = curve_points - np.tile(target[:,1], (self.trials,1))
-        diff = np.sqrt(np.sum(diff**2, axis=1))
         # find the best one
-        best = np.argmin(diff)
+        best = np.argmin(np.sum(diff**2, axis=1))
 
-        if not final_fitting:
-            return target, rand_samples[best], opts[best]
-            # return opts[best]
+        # if not final_fitting:
+        #     return opts[best], target, rand_samples[best], diff
 
         # final fitting with points near the initially estimated curve
+        sub_opt_points = target[(np.abs(diff[best,:]) < 0.5),:]
+        opt = self.fit(sub_opt_points, time_shift)
 
-        return target, rand_samples[best], opts[best]
+        return opts[best], best, target, rand_samples[best], diff, sub_opt_points
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
         # estimate soundmap model
         try:
             opt, cov = sopt.leastsq(self.residual_func,
-                                    np.array([0, time_shift]),
+                                    np.array([0.1, time_shift]),
                                         args=(points[:,0], points[:,1])
                                         )
         except:
-            return [np.nan]*self.model_deg
+            return [np.nan]*self.num_samp
 
         return opt
 
@@ -108,4 +109,4 @@ class Ransac():
 
     #--------------------------------------------------
     def residual_func(self, param, x, y):
-        return y - self.model(x, param)
+        return y - self.model(x, param)*1e3
