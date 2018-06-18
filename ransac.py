@@ -22,6 +22,8 @@ class Ransac():
         self.c          = 340.0               # sound speed in air
         self.model      = self.model_func     # fitting model function
         self.num_samp   = 2                   # number of random sampling in RANSAC
+        self.fit_dist   = 0.2                 # distance to data points that are used in final fitting
+        self.close_dist = 0.2                 # distance to data points that are regarded as `close' in final detection process
 
         # drop useless data
         max_delay = (self.D / self.c) * 1.2 * 1e3
@@ -78,14 +80,18 @@ class Ransac():
         # find the best one
         best = np.argmin(np.sum(diff**2, axis=1))
 
-        if not final_fitting:
-            return opts[best], best, target, rand_samples[best], diff, np.array([[None, None]])
+        sub_opt_points = np.array([[None, None]])
+        if final_fitting:
+            # final fitting with points near the initially estimated curve
+            sub_opt_points = target[(np.abs(diff[best,:]) < self.fit_dist),:]
+            opt = self.fit(sub_opt_points, time_shift)
 
-        # final fitting with points near the initially estimated curve
-        sub_opt_points = target[(np.abs(diff[best,:]) < 0.1),:]
-        opt = self.fit(sub_opt_points, time_shift)
+        # count the rate of data points close to the estimated curve
+        curve_points = self.model(target[:,0], opt)
+        diff = np.abs(curve_points - target[:,1])
+        close_rate = 1.0 * len((diff < self.close_dist).nonzero()[0]) / target.shape[0]
 
-        return opts[best], best, target, rand_samples[best], diff, sub_opt_points
+        return opts[best], best, target, rand_samples[best], diff, sub_opt_points, close_rate
 
     #--------------------------------------------------
     def fit(self, points, time_shift):

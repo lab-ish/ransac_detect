@@ -43,7 +43,7 @@ if __name__ == '__main__':
 
     opts = r.ransac(382)
     if opts is not None:
-        opt, best, target, rand_sample, diff, sub_opt_points = opts
+        opt, best, target, rand_sample, diff, sub_opt_points, close_rate = opts
         points = r.model(target[:,0], opt)*1e3
         plt.plot(target[:,0], target[:,1], '.')
         plt.plot(rand_sample[:,0], rand_sample[:,1], 'ro')
