@@ -63,14 +63,9 @@ class Ransac():
         # group every self.num_samp
         rand_samples = rand_samples.reshape(-1,self.num_samp,2)
 
-        opts = np.zeros([self.trials, 2])
-        curve_points = np.zeros([self.trials, target.shape[0]])
-        for i in range(self.trials):
-            # estimate curve
-            opts[i,:] = self.fit(rand_samples[i,:,:], time_shift)
-            # calculate points on the curve
-            curve_points[i,:] = self.model(target[:,0], opts[i,:])
-        curve_points *= 1e3
+        opts = np.array([self.fit(rand_samples[i,:,:], time_shift) for i in range(self.trials)])
+        # calculate points on the curve
+        curve_points = self.model(target[:,0], opts) * 1e3
 
         # calculate Euclidean distance between curve and data points
         diff = curve_points - np.tile(target[:,1], (self.trials,1))
@@ -109,10 +104,17 @@ class Ransac():
 
     #--------------------------------------------------
     def model_func(self, t, param):
-        v  = param[0]
-        t0 = param[1]
-        return ( np.sqrt( (v*(t-t0) + self.D/2)**2 + self.L**2 )
-                     - np.sqrt( (v*(t-t0) - self.D/2)**2 + self.L**2 ) ) / self.c
+        if len(param.shape) == 1:
+            v  = param[0]
+            t0 = param[1]
+            return ( np.sqrt( (v*(t-t0) + self.D/2)**2 + self.L**2 )
+                        - np.sqrt( (v*(t-t0) - self.D/2)**2 + self.L**2 ) ) / self.c
+
+        v  = param[:,0]
+        t0 = param[:,1]
+        vt = (np.tile(t, [self.trials, 1]) - np.tile(t0, [len(t), 1]).T) * np.tile(v, [len(t), 1]).T
+        return ( np.sqrt((vt+self.D/2)**2 + self.L**2)
+                - np.sqrt((vt-self.D/2)**2 + self.L**2) ) / self.c
 
     #--------------------------------------------------
     def residual_func(self, param, x, y):
