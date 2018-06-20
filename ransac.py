@@ -89,9 +89,10 @@ class Ransac():
             opt = opts[best]
             diff = diff[best,:]
 
-        close_rate = 1.0 * len((diff < self.close_dist).nonzero()[0]) / target.shape[0]
+        close_points = diff[(diff < self.close_dist)]
+        close_dist = np.sqrt(np.mean(close_points**2))
 
-        return opt, target, rand_samples[best], diff, sub_opt_points, close_rate
+        return opt, target, rand_samples[best], diff, sub_opt_points, close_dist, len(close_points), target.shape[0]
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
