@@ -41,12 +41,26 @@ if __name__ == '__main__':
     soundmap = np.loadtxt(args.infile, usecols=[1,3])
     r = ransac.Ransac(soundmap)
 
-    opts = r.ransac(382)
+    offset = 390
+    opts = r.ransac(offset)
     if opts is not None:
-        opt, best, target, rand_sample, diff, sub_opt_points, close_rate = opts
+        opt, target, rand_sample, diff, sub_opt_points, close_rate = opts
         points = r.model(target[:,0], opt)*1e3
+        plt.subplot(211)
         plt.plot(target[:,0], target[:,1], '.')
         plt.plot(rand_sample[:,0], rand_sample[:,1], 'ro')
         plt.plot(target[:,0], points, '-')
         plt.ylim([-2,2])
+        print "close_rate = %f" % close_rate
+
+    opts = r.ransac(offset, False)
+    if opts is not None:
+        opt, target, rand_sample, diff, sub_opt_points, close_rate = opts
+        points = r.model(target[:,0], opt)*1e3
+        plt.subplot(212)
+        plt.plot(target[:,0], target[:,1], '.')
+        plt.plot(rand_sample[:,0], rand_sample[:,1], 'ro')
+        plt.plot(target[:,0], points, '-')
+        plt.ylim([-2,2])
+        print "close_rate = %f" % close_rate
         plt.show()

@@ -63,35 +63,35 @@ class Ransac():
         # group every self.num_samp
         rand_samples = rand_samples.reshape(-1,self.num_samp,2)
 
-        opts = []
-        curve_points = []
+        opts = np.zeros([self.trials, 2])
+        curve_points = np.zeros([self.trials, target.shape[0]])
         for i in range(self.trials):
             # estimate curve
-            opt = self.fit(rand_samples[i,:,:], time_shift)
+            opts[i,:] = self.fit(rand_samples[i,:,:], time_shift)
             # calculate points on the curve
-            point = self.model(target[:,0], opt)
-            opts.append(opt)
-            curve_points.append(point)
-        opts = np.array(opts)
-        curve_points = np.array(curve_points)*1e3
+            curve_points[i,:] = self.model(target[:,0], opts[i,:])
+        curve_points *= 1e3
 
         # calculate Euclidean distance between curve and data points
         diff = curve_points - np.tile(target[:,1], (self.trials,1))
         # find the best one
         best = np.argmin(np.sum(diff**2, axis=1))
 
-        sub_opt_points = np.array([[None, None]])
         if final_fitting:
             # final fitting with points near the initially estimated curve
             sub_opt_points = target[(np.abs(diff[best,:]) < self.fit_dist),:]
             opt = self.fit(sub_opt_points, time_shift)
+            # count the rate of data points close to the estimated curve
+            curve_points = self.model(target[:,0], opt) * 1e3
+            diff = np.abs(curve_points - target[:,1])
+        else:
+            sub_opt_points = np.array([[None, None]])
+            opt = opts[best]
+            diff = diff[best,:]
 
-        # count the rate of data points close to the estimated curve
-        curve_points = self.model(target[:,0], opt)
-        diff = np.abs(curve_points - target[:,1])
         close_rate = 1.0 * len((diff < self.close_dist).nonzero()[0]) / target.shape[0]
 
-        return opts[best], best, target, rand_samples[best], diff, sub_opt_points, close_rate
+        return opt, target, rand_samples[best], diff, sub_opt_points, close_rate
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
