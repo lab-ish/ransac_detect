@@ -40,6 +40,7 @@ if __name__ == '__main__':
     # load sound map data
     soundmap = np.loadtxt(args.infile, usecols=[1,3])
     r = ransac.Ransac(soundmap)
+    r.trials = 50
 
     opts = []
     for offset in range(384, 440):

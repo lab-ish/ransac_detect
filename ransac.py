@@ -23,7 +23,7 @@ class Ransac():
         self.model      = self.model_func     # fitting model function
         self.num_samp   = 2                   # number of random sampling in RANSAC
         self.fit_dist   = 0.2                 # distance to data points that are used in final fitting
-        self.close_dist = 0.2                 # distance to data points that are regarded as `close' in final detection process
+        self.close_dist = 0.2                 # distance to data points that are regarded as `close' in final detection process (normally should be equal to fit_dist)
 
         # drop useless data
         max_delay = (self.D / self.c) * 1.2 * 1e3
@@ -85,7 +85,12 @@ class Ransac():
             diff = diff[best,:]
 
         close_points = diff[(diff < self.close_dist)]
+        if len(close_points) < self.typical_datanum:
+            return None
+
         close_dist = np.sqrt(np.mean(close_points**2))
+        if close_dist > self.close_dist /2:
+            return None
 
         return opt, target, rand_samples[best], diff, sub_opt_points, close_dist, len(close_points), target.shape[0]
 
