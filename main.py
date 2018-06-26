@@ -40,13 +40,15 @@ if __name__ == '__main__':
     # load sound map data
     soundmap = np.loadtxt(args.infile, usecols=[1,3])
     r = ransac.Ransac(soundmap)
-    r.trials = 50
 
     opts = []
-    for offset in range(384, 440):
-        opts.append(r.ransac(offset))
+    start = 34
+    end = 42
+    step = 0.1
+    for s in np.arange(start, end, step):
+        opts.append(r.ransac(s))
 
-    target = r.soundmap[(r.soundmap[:,0] >= r.shift*384) & (r.soundmap[:,0] < r.shift*440+r.window),:]
+    target = r.soundmap[(r.soundmap[:,0] >= start) & (r.soundmap[:,0] < end+r.window),:]
     plt.plot(target[:,0], target[:,1], '.')
     plt.ylim([-2,2])
     for o in opts:
