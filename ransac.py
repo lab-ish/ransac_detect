@@ -11,10 +11,9 @@ import scipy.optimize as sopt
 
 #======================================================================
 class Ransac():
-    def __init__(self, soundmap, window=2.0, shift=0.1, D=0.5, L=2.0, trials=100):
+    def __init__(self, soundmap, start=0, window=2.0, D=0.5, L=2.0, trials=50):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
-        self.shift      = shift           # time shift for detection
         self.D          = D               # mic separation
         self.L          = L               # distance between road and the mic
         self.trials     = trials          # number of RANSAC trials
@@ -29,15 +28,15 @@ class Ransac():
         max_delay = (self.D / self.c) * 1.2 * 1e3
         self.soundmap = self.soundmap[self.soundmap[:,1] > -max_delay,:]
 
-        # calculate max offset (truncate the end of data)
-        self.max_offset = int((self.soundmap[-1,0] - self.window) / self.shift)
+        # calculate max time (truncate the end of data)
+        self.max_start = self.soundmap[-1,0] - self.window
 
         # minimum time step in data
-        self.time_step = np.diff(soundmap[:,0])
-        self.time_step = np.min(self.time_step[self.time_step > 0])
+        time_step = np.diff(soundmap[:,0])
+        time_step = np.min(time_step[time_step > 0])
 
         # typical number of data points in time-window
-        self.typical_datanum = int(self.window / self.time_step) / 5
+        self.typical_datanum = int(self.window / time_step) / 5
 
         return
 
@@ -46,12 +45,13 @@ class Ransac():
         return
 
     #--------------------------------------------------
-    def ransac(self, offset, final_fitting=True):
-        # check offset range
-        if offset >= self.max_offset:
+    def ransac(self, start, final_fitting=True):
+        # check time range
+        if start > self.max_start:
             return None
-        target = self.soundmap[(self.soundmap[:,0] >= self.shift*offset) & (self.soundmap[:,0] < self.shift*offset+self.window),:]
-        time_shift = (target[0,0]+target[-1,0])/2
+
+        time_shift = start + self.window/2
+        target = self.soundmap[(self.soundmap[:,0] >= start) & (self.soundmap[:,0] < start+self.window),:]
 
         # if the number of data points is insufficient, no need to perform estimation
         if target.shape[0] < self.typical_datanum:
@@ -85,11 +85,11 @@ class Ransac():
             diff = diff[best,:]
 
         close_points = diff[(diff < self.close_dist)]
-        if len(close_points) < self.typical_datanum:
-            return None
+        # if len(close_points) < self.typical_datanum:
+        #     return None
 
         close_dist = np.sqrt(np.mean(close_points**2))
-        if close_dist > self.close_dist /2:
+        if close_dist > self.close_dist:
             return None
 
         return opt, target, rand_samples[best], diff, sub_opt_points, close_dist, len(close_points), target.shape[0]
