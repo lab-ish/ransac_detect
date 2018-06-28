@@ -53,9 +53,9 @@ class Ransac():
         time_shift = start + self.window/2
         target = self.soundmap[(self.soundmap[:,0] >= start) & (self.soundmap[:,0] < start+self.window),:]
 
-        # if the number of data points is insufficient, no need to perform estimation
-        if target.shape[0] < self.typical_datanum:
-            return None
+        # # if the number of data points is insufficient, no need to perform estimation
+        # if target.shape[0] < self.typical_datanum:
+        #     return None
 
         # random sampling for self.trials times
         rand_idx = np.random.randint(0,target.shape[0],self.trials*self.num_samp)
@@ -80,19 +80,16 @@ class Ransac():
             curve_points = self.model(target[:,0], opt) * 1e3
             diff = np.abs(curve_points - target[:,1])
         else:
-            sub_opt_points = np.array([[None, None]])
             opt = opts[best]
             diff = diff[best,:]
 
         close_points = diff[(diff < self.close_dist)]
-        # if len(close_points) < self.typical_datanum:
+        close_dist = np.sqrt(np.median(close_points**2))
+        # # invalid estimation if the estimated curve is too far from data points
+        # if close_dist > self.close_dist:
         #     return None
 
-        close_dist = np.sqrt(np.mean(close_points**2))
-        if close_dist > self.close_dist:
-            return None
-
-        return opt, target, rand_samples[best], diff, sub_opt_points, close_dist, len(close_points), target.shape[0]
+        return opt, close_dist, len(close_points), target.shape[0]
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
