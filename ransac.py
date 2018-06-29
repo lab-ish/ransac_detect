@@ -64,11 +64,14 @@ class Ransac():
         rand_samples = rand_samples.reshape(-1,self.num_samp,2)
 
         opts = np.array([self.fit(rand_samples[i,:,:], time_shift) for i in range(self.trials)])
+        # drop invalid data
+        opts = opts[~np.isnan(opts[:,0]),:]
+
         # calculate points on the curve
         curve_points = self.model(target[:,0], opts) * 1e3
 
         # calculate Euclidean distance between curve and data points
-        diff = curve_points - np.tile(target[:,1], (self.trials,1))
+        diff = curve_points - np.tile(target[:,1], (opts.shape[0],1))
         # find the best one
         best = np.argmin(np.sum(diff**2, axis=1))
 
@@ -94,13 +97,12 @@ class Ransac():
     #--------------------------------------------------
     def fit(self, points, time_shift):
         # estimate soundmap model
-        try:
-            opt, cov = sopt.leastsq(self.residual_func,
-                                    np.array([0.1, time_shift]),
-                                        args=(points[:,0], points[:,1])
-                                        )
-        except:
-            return [np.nan]*self.num_samp
+        opt, ier = sopt.leastsq(self.residual_func,
+                                np.array([0.1, time_shift]),
+                                args=(points[:,0], points[:,1])
+                                )
+        if not ier in [1,2,3,4]:
+            return np.array([np.nan]*2)
 
         return opt
 
@@ -114,7 +116,7 @@ class Ransac():
 
         v  = param[:,0]
         t0 = param[:,1]
-        vt = (np.tile(t, [self.trials, 1]) - np.tile(t0, [len(t), 1]).T) * np.tile(v, [len(t), 1]).T
+        vt = (np.tile(t, [len(v), 1]) - np.tile(t0, [len(t), 1]).T) * np.tile(v, [len(t), 1]).T
         return ( np.sqrt((vt+self.D/2)**2 + self.L**2)
                 - np.sqrt((vt-self.D/2)**2 + self.L**2) ) / self.c
 
