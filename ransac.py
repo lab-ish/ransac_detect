@@ -8,15 +8,17 @@
 
 import numpy as np
 import scipy.optimize as sopt
+import matplotlib.pyplot as plt
 
 #======================================================================
 class Ransac():
-    def __init__(self, soundmap, start=0, window=2.0, D=0.5, L=2.0, trials=50):
+    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
         self.D          = D               # mic separation
         self.L          = L               # distance between road and the mic
         self.trials     = trials          # number of RANSAC trials
+        self.plot_base  = plot_base       # plot output filename base
 
         self.c          = 340.0               # sound speed in air
         self.model      = self.model_func     # fitting model function
@@ -79,6 +81,9 @@ class Ransac():
             # final fitting with points near the initially estimated curve
             sub_opt_points = target[(np.abs(diff[best,:]) < self.fit_dist),:]
             opt = self.fit(sub_opt_points, time_shift)
+            # return when estimation failed
+            if np.isnan(opt[0]):
+                return None
             # count the rate of data points close to the estimated curve
             curve_points = self.model(target[:,0], opt) * 1e3
             diff = np.abs(curve_points - target[:,1])
@@ -92,7 +97,17 @@ class Ransac():
         # if close_dist > self.close_dist:
         #     return None
 
-        return opt, close_dist, len(close_points), target.shape[0]
+        if self.plot_base is not None:
+            plotfile = self.plot_base + "_%.2f.png" % start
+            fig = plt.figure()
+            plt.plot(target[:,0], target[:,1], '.')
+            plt.plot(target[:,0], curve_points, '-')
+            plt.xlim([start, start+self.window])
+            plt.ylim([-2,2])
+            plt.savefig(plotfile)
+            plt.close()
+
+        return opt, close_dist, len(close_points), target.shape[0], start
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
