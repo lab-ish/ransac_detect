@@ -40,6 +40,9 @@ class Ransac():
         # typical number of data points in time-window
         self.typical_datanum = int(self.window / time_step) / 5
 
+        # CUI for plotting
+        plt.switch_backend("agg")
+
         return
 
     #--------------------------------------------------
@@ -124,10 +127,16 @@ class Ransac():
     #--------------------------------------------------
     def fit(self, points, time_shift):
         # estimate soundmap model
-        opt, ier = sopt.leastsq(self.residual_func,
-                                np.array([0.1, time_shift]),
-                                args=(points[:,0], points[:,1])
-                                )
+        try:
+            # when an identical point is sampled for multiple times in RANSAC,
+            # exception occurs
+            opt, ier = sopt.leastsq(self.residual_func,
+                                    np.array([0.1, time_shift]),
+                                    args=(points[:,0], points[:,1])
+                                    )
+        except:
+            return np.array([np.nan]*2)
+
         if not ier in [1,2,3,4]:
             return np.array([np.nan]*2)
 
