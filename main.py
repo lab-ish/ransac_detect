@@ -20,7 +20,7 @@ def arg_parser():
                     help="infile",
                     )
     ap.add_argument("-o", "--outfile", action="store",
-                    default="ransac_fit_results.csv",
+                    default=None,
                     help="Output filename",
                     )
     ap.add_argument("-p", "--plot", action="store",
@@ -87,10 +87,11 @@ if __name__ == '__main__':
     # 不要となった列を削除
     opts_df.drop(columns=['opt', 'start'], inplace=True)
 
-    with open(args.outfile, "w") as f:
-        f.write("#")
-        opts_df.to_csv(f,
-                       sep=",",
-                       index=True,
-                       na_rep='-',
-                       )
+    if args.outfile is not None:
+        with open(args.outfile, "w") as f:
+            f.write("#")
+            opts_df.to_csv(f,
+                           sep=",",
+                           index=True,
+                           na_rep='-',
+                           )
