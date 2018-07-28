@@ -44,6 +44,11 @@ def arg_parser():
                     default=2.0,
                     help="Detection time window",
                     )
+    ap.add_argument("-l", "--limit", action="store",
+                    type=str,
+                    default=None,
+                    help="Limit range of analysis by time as \"[start:end]\" or \"start\"",
+                    )
     return ap
 
 #======================================================================
@@ -56,10 +61,22 @@ if __name__ == '__main__':
 
     r = ransac.Ransac(soundmap, window=args.window, trials=args.trials)
 
+    start = 0.
+    end = r.soundmap[-1,0]
+    if args.limit is not None:
+        limit = args.limit.replace("[", "").replace("]", "")
+        rng = limit.split(":")
+        if len(rng) <= 1:
+            start = float(rng[0])
+            end   = start + args.step/2
+        else:
+            start = float(rng[0])
+            end   = float(rng[1])
+
     if args.plot is not None:
         r.plot_base = args.plot
 
-    opts = [r.ransac(s) for s in np.arange(0, r.soundmap[-1,0], args.step)]
+    opts = [r.ransac(s) for s in np.arange(start, end, args.step)]
     # 推定失敗（=推定結果がNone）を除去
     opts = [x for x in opts if x]
     opts_df = pd.DataFrame(opts, columns=["opt", "close_dist", "num_close_points", "num_targets", "start"])
