@@ -8,15 +8,17 @@
 
 import numpy as np
 import scipy.optimize as sopt
+import matplotlib.pyplot as plt
 
 #======================================================================
 class Ransac():
-    def __init__(self, soundmap, start=0, window=2.0, D=0.5, L=2.0, trials=50):
+    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
         self.D          = D               # mic separation
         self.L          = L               # distance between road and the mic
         self.trials     = trials          # number of RANSAC trials
+        self.plot_base  = plot_base       # plot output filename base
 
         self.c          = 340.0               # sound speed in air
         self.model      = self.model_func     # fitting model function
@@ -38,6 +40,9 @@ class Ransac():
         # typical number of data points in time-window
         self.typical_datanum = int(self.window / time_step) / 5
 
+        # CUI for plotting
+        plt.switch_backend("agg")
+
         return
 
     #--------------------------------------------------
@@ -53,9 +58,9 @@ class Ransac():
         time_shift = start + self.window/2
         target = self.soundmap[(self.soundmap[:,0] >= start) & (self.soundmap[:,0] < start+self.window),:]
 
-        # if the number of data points is insufficient, no need to perform estimation
-        if target.shape[0] < self.typical_datanum:
-            return None
+        # # if the number of data points is insufficient, no need to perform estimation
+        # if target.shape[0] < self.typical_datanum:
+        #     return None
 
         # random sampling for self.trials times
         rand_idx = np.random.randint(0,target.shape[0],self.trials*self.num_samp)
@@ -64,11 +69,14 @@ class Ransac():
         rand_samples = rand_samples.reshape(-1,self.num_samp,2)
 
         opts = np.array([self.fit(rand_samples[i,:,:], time_shift) for i in range(self.trials)])
+        # drop invalid data
+        opts = opts[~np.isnan(opts[:,0]),:]
+
         # calculate points on the curve
         curve_points = self.model(target[:,0], opts) * 1e3
 
         # calculate Euclidean distance between curve and data points
-        diff = curve_points - np.tile(target[:,1], (self.trials,1))
+        diff = curve_points - np.tile(target[:,1], (opts.shape[0],1))
         # find the best one
         best = np.argmin(np.sum(diff**2, axis=1))
 
@@ -76,34 +84,61 @@ class Ransac():
             # final fitting with points near the initially estimated curve
             sub_opt_points = target[(np.abs(diff[best,:]) < self.fit_dist),:]
             opt = self.fit(sub_opt_points, time_shift)
+            # return when estimation failed
+            if np.isnan(opt[0]):
+                return None
             # count the rate of data points close to the estimated curve
             curve_points = self.model(target[:,0], opt) * 1e3
             diff = np.abs(curve_points - target[:,1])
         else:
-            sub_opt_points = np.array([[None, None]])
             opt = opts[best]
             diff = diff[best,:]
 
         close_points = diff[(diff < self.close_dist)]
-        # if len(close_points) < self.typical_datanum:
+        close_dist = np.sqrt(np.median(close_points**2))
+        # # invalid estimation if the estimated curve is too far from data points
+        # if close_dist > self.close_dist:
         #     return None
 
-        close_dist = np.sqrt(np.mean(close_points**2))
-        if close_dist > self.close_dist:
-            return None
+        if self.plot_base is not None:
+            plotfile = self.plot_base + "_%.2f.eps" % start
+            fig = plt.figure()
+            #------------------------------
+            plt.rcParams['font.family'] = 'Times New Roman' # 全体のフォント
+            plt.rcParams['font.size'] = 18                  # フォントサイズ
+            plt.rcParams['axes.linewidth'] = 1              # 軸の太さ
+            fig.subplots_adjust(bottom = 0.15)              # 下の余白を増やす
+            # EPS出力のためのおまじない
+            plt.rcParams['ps.useafm'] = True
+            plt.rcParams['pdf.use14corefonts'] = True
+            plt.rcParams['text.usetex'] = True
+            #------------------------------
+            plt.xlabel("Time [s]")
+            plt.ylabel("Sound Delay [ms]")
+            plt.plot(target[:,0], target[:,1], '.')
+            plt.plot(target[:,0], curve_points, '-')
+            plt.xlim([start, start+self.window])
+            plt.ylim([-1.55,1.55])
+            plt.savefig(plotfile)
+            plt.close()
 
-        return opt, target, rand_samples[best], diff, sub_opt_points, close_dist, len(close_points), target.shape[0]
+        return opt, close_dist, len(close_points), target.shape[0], start
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
         # estimate soundmap model
         try:
-            opt, cov = sopt.leastsq(self.residual_func,
+            # when an identical point is sampled for multiple times in RANSAC,
+            # exception occurs
+            opt, ier = sopt.leastsq(self.residual_func,
                                     np.array([0.1, time_shift]),
-                                        args=(points[:,0], points[:,1])
-                                        )
+                                    args=(points[:,0], points[:,1])
+                                    )
         except:
-            return [np.nan]*self.num_samp
+            return np.array([np.nan]*2)
+
+        if not ier in [1,2,3,4]:
+            return np.array([np.nan]*2)
 
         return opt
 
@@ -117,7 +152,7 @@ class Ransac():
 
         v  = param[:,0]
         t0 = param[:,1]
-        vt = (np.tile(t, [self.trials, 1]) - np.tile(t0, [len(t), 1]).T) * np.tile(v, [len(t), 1]).T
+        vt = (np.tile(t, [len(v), 1]) - np.tile(t0, [len(t), 1]).T) * np.tile(v, [len(t), 1]).T
         return ( np.sqrt((vt+self.D/2)**2 + self.L**2)
                 - np.sqrt((vt-self.D/2)**2 + self.L**2) ) / self.c
 
