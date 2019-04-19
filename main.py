@@ -75,9 +75,12 @@ if __name__ == '__main__':
     if args.plot is not None:
         r.plot_base = args.plot
 
-    opts = [r.ransac(s) for s in np.arange(start, end, args.step)]
-    # 推定失敗（=推定結果がNone）を除去
-    opts = [x for x in opts if x]
+    opts = []
+    for s in np.arange(start, end, args.step):
+        o = r.ransac(s)
+        # 推定失敗（=推定結果がNone）を除外して格納
+        if o:
+            opts.append(o)
     opts_df = pd.DataFrame(opts, columns=["opt", "close_dist", "num_close_points", "num_targets", "start"])
     # startはindexに設定
     opts_df.index = opts_df.start

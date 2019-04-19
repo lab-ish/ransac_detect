@@ -73,7 +73,10 @@ class Ransac():
         opts = opts[~np.isnan(opts[:,0]),:]
 
         # calculate points on the curve
-        curve_points = self.model(target[:,0], opts) * 1e3
+        if len(opts) > 0:
+            curve_points = self.model(target[:,0], opts) * 1e3
+        else:
+            return None
 
         # calculate Euclidean distance between curve and data points
         diff = curve_points - np.tile(target[:,1], (opts.shape[0],1))
@@ -107,7 +110,6 @@ class Ransac():
             plt.rcParams['font.family'] = 'Times New Roman' # 全体のフォント
             plt.rcParams['font.size'] = 18                  # フォントサイズ
             plt.rcParams['axes.linewidth'] = 1              # 軸の太さ
-            fig.subplots_adjust(bottom = 0.15)              # 下の余白を増やす
             # EPS出力のためのおまじない
             plt.rcParams['ps.useafm'] = True
             plt.rcParams['pdf.use14corefonts'] = True
@@ -119,7 +121,7 @@ class Ransac():
             plt.plot(target[:,0], curve_points, '-')
             plt.xlim([start, start+self.window])
             plt.ylim([-1.55,1.55])
-            plt.savefig(plotfile)
+            plt.savefig(plotfile, bbox_inches='tight')
             plt.close()
 
         return opt, close_dist, len(close_points), target.shape[0], start
