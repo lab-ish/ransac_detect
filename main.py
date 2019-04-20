@@ -81,7 +81,7 @@ if __name__ == '__main__':
         # 推定失敗（=推定結果がNone）を除外して格納
         if o:
             opts.append(o)
-    opts_df = pd.DataFrame(opts, columns=["opt", "close_dist", "num_close_points", "num_targets", "start"])
+    opts_df = pd.DataFrame(opts, columns=["opt", "close_dist", "num_close_points", "num_targets", "start", "detect_dist", "num_detect_points"])
     # startはindexに設定
     opts_df.index = opts_df.start
     # vとt0を分離
@@ -94,7 +94,7 @@ if __name__ == '__main__':
         with open(args.outfile, "w") as f:
             f.write("#")
             opts_df.to_csv(f,
-                           sep=",",
+                           sep="\t",
                            index=True,
                            na_rep='-',
                            )
