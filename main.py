@@ -75,26 +75,20 @@ if __name__ == '__main__':
     if args.plot is not None:
         r.plot_base = args.plot
 
-    opts = []
-    for s in np.arange(start, end, args.step):
-        o = r.ransac(s)
-        # 推定失敗（=推定結果がNone）を除外して格納
-        if o:
-            opts.append(o)
-    opts_df = pd.DataFrame(opts, columns=["opt", "close_dist", "num_close_points", "num_targets", "start"])
-    # startはindexに設定
-    opts_df.index = opts_df.start
-    # vとt0を分離
-    opts_df['v'] = opts_df.opt.apply(lambda r: r[0])
-    opts_df['t0'] = opts_df.opt.apply(lambda r: r[1])
-    # 不要となった列を削除
-    opts_df.drop(columns=['opt', 'start'], inplace=True)
+    # opts: [start, v, t0]
+    opts = np.empty([int(np.ceil((end-start)/args.step)), 3])
+    opts[:,0] = np.arange(start, end, args.step)
+    for cnt in range(opts.shape[0]):
+        opts[cnt,1:] = r.ransac(opts[cnt,0])
+
+    # drop nans
+    opts = opts[~np.isnan(opts[:,1]),:]
 
     if args.outfile is not None:
         with open(args.outfile, "w") as f:
-            f.write("#")
-            opts_df.to_csv(f,
-                           sep=",",
-                           index=True,
-                           na_rep='-',
-                           )
+            f.write("\t".join(['#start', 'v', 't0']) + "\n")
+            np.savetxt(f,
+                       opts,
+                       delimiter="\t",
+                       fmt=["%.2f", "%.4f", "%.4f"],
+                       )
