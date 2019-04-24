@@ -52,7 +52,13 @@ class Ransac():
 
     #--------------------------------------------------
     def ransac(self, start, final_fitting=True, use_tex=False):
+        # error return value
         fail_return = np.array([None]*4)
+        # plot extention
+        ext = "png"
+        if use_tex:
+            ext = "eps"
+
         # check time range
         if start > self.max_start:
             return fail_return
@@ -88,13 +94,13 @@ class Ransac():
         opt = opts[best]
         if final_fitting:
             # extract points in a window centered at t0
-            target = self.soundmap[(self.soundmap[:,0] >= opt[1] - self.window/2) & (self.soundmap[:,0] < opt[1] + self.window/2)]
+            target_ = self.soundmap[(self.soundmap[:,0] >= opt[1] - self.window/2) & (self.soundmap[:,0] < opt[1] + self.window/2)]
             # calculate points on the estimated curve
-            curve_points = self.model(target[:,0], opt) * 1e3
+            curve_points = self.model(target_[:,0], opt) * 1e3
             # calculate distance between the points and the curve
-            diff = curve_points - target[:,1]
+            diff = curve_points - target_[:,1]
             # final fitting with points near the initially estimated curve
-            sub_opt_points = target[(np.abs(diff) < self.fit_dist),:]
+            sub_opt_points = target_[(np.abs(diff) < self.fit_dist),:]
             opt = self.fit(sub_opt_points, opt[1])
             # return None when estimation failed
             if np.isnan(opt[0]):
@@ -113,11 +119,8 @@ class Ransac():
         if detect_win_pt.shape[0] < self.typical_det_num:
             return fail_return
 
-        ext = "png"
-        if use_tex:
-            ext = "eps"
         if self.plot_base is not None:
-            plotfile = self.plot_base + "_%.2f.%s" % (start, ext)
+            plotfile = self.plot_base + "%.2f.%s" % (start, ext)
             fig = plt.figure()
             #------------------------------
             if use_tex:
@@ -131,8 +134,12 @@ class Ransac():
             #------------------------------
             plt.xlabel("Time [s]")
             plt.ylabel("Sound Delay [ms]")
-            plt.plot(target[:,0], target[:,1], '.')
-            plt.plot(target[:,0], curve_points, '-')
+            plt.plot(target[:,0], target[:,1], 'o')
+            if final_fitting:
+                plt.plot(sub_opt_points[:,0], sub_opt_points[:,1], '.')
+                plt.plot(target_[:,0], curve_points, '-')
+            else:
+                plt.plot(target[:,0], curve_points[best,:], '-')
             plt.xlim([start, start+self.window])
             plt.ylim([-1.55,1.55])
             plt.savefig(plotfile, bbox_inches='tight')
