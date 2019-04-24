@@ -38,7 +38,7 @@ class Ransac():
         time_step = np.min(time_step[time_step > 0])
 
         # typical number of data points in time-window, detection-window
-        self.typical_dnum = int(self.window / time_step / 5)
+        self.typical_num = int(self.window / time_step / 5)
         self.typical_det_num = int(self.detect_win / time_step / 10)
 
         # CUI for plotting
@@ -60,7 +60,7 @@ class Ransac():
         target = self.soundmap[(self.soundmap[:,0] >= start) & (self.soundmap[:,0] < start+self.window),:]
 
         # # if the number of data points is insufficient, no need to perform estimation
-        # if target.shape[0] < self.typical_dnum:
+        # if target.shape[0] < self.typical_num:
         #     return [None, None]
 
         # random sampling for self.trials times
