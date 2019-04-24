@@ -52,16 +52,17 @@ class Ransac():
 
     #--------------------------------------------------
     def ransac(self, start, final_fitting=True, use_tex=False):
+        fail_return = np.array([None]*4)
         # check time range
         if start > self.max_start:
-            return [None, None]
+            return fail_return
 
         # extract points in a window
         target = self.soundmap[(self.soundmap[:,0] >= start) & (self.soundmap[:,0] < start+self.window),:]
 
         # # if the number of data points is insufficient, no need to perform estimation
         # if target.shape[0] < self.typical_num:
-        #     return [None, None]
+        #     return fail_return
 
         # random sampling for self.trials times
         rand_idx = np.random.randint(0,target.shape[0],self.trials*self.num_samp)
@@ -77,7 +78,7 @@ class Ransac():
         if len(opts) > 0:
             curve_points = self.model(target[:,0], opts) * 1e3
         else:
-            return [None, None]
+            return fail_return
 
         # calculate Euclidean distance between curve and data points
         diff = curve_points - np.tile(target[:,1], (opts.shape[0],1))
@@ -97,7 +98,7 @@ class Ransac():
             opt = self.fit(sub_opt_points, opt[1])
             # return None when estimation failed
             if np.isnan(opt[0]):
-                return [None, None]
+                return fail_return
 
         #--------------------------------------------------
         # fitting completed
@@ -105,12 +106,12 @@ class Ransac():
 
         # check if t0 is in a window
         if (opt[1] < start) or (opt[1] > start+self.window):
-            return [None, None]
+            return fail_return
         # extract points in a detection window
         detect_win_pt = self.soundmap[(self.soundmap[:,0] >= opt[1]-self.detect_win/2) & (self.soundmap[:,0] < opt[1]+self.detect_win/2),:]
         # check if sufficient number of points are included in a detection window
         if detect_win_pt.shape[0] < self.typical_det_num:
-            return [None, None]
+            return fail_return
 
         ext = "png"
         if use_tex:
@@ -137,7 +138,14 @@ class Ransac():
             plt.savefig(plotfile, bbox_inches='tight')
             plt.close()
 
-        return opt
+        # calculate additional information
+        detect_win_rate  = detect_win_pt.shape[0] / self.typical_det_num
+        # extract points close to the estimated curve in a detection window
+        curve_points = self.model(detect_win_pt[:,0], opt) * 1e3
+        diff = curve_points - detect_win_pt[:,1]
+        detect_win_close_rate = len((diff < self.fit_dist).nonzero()[0]) / detect_win_pt.shape[0]
+
+        return np.append(opt, np.array([detect_win_rate, detect_win_close_rate]))
 
     #--------------------------------------------------
     def fit(self, points, time_shift):

@@ -75,8 +75,9 @@ if __name__ == '__main__':
     if args.plot is not None:
         r.plot_base = args.plot
 
-    # opts: [start, v, t0]
-    opts = np.empty([int(np.ceil((end-start)/args.step)), 3])
+    # labels for columns in opts
+    labels = ['#start', 'v', 't0', 'detect_win_rate', 'detect_win_close_rate']
+    opts = np.empty([int(np.ceil((end-start)/args.step)), len(labels)])
     opts[:,0] = np.arange(start, end, args.step)
     for cnt in range(opts.shape[0]):
         opts[cnt,1:] = r.ransac(opts[cnt,0])
@@ -85,10 +86,12 @@ if __name__ == '__main__':
     opts = opts[~np.isnan(opts[:,1]),:]
 
     if args.outfile is not None:
+        fmt = ["%.2f"]
+        fmt.extend(["%.4f"]*(len(labels)-1))
         with open(args.outfile, "w") as f:
-            f.write("\t".join(['#start', 'v', 't0']) + "\n")
+            f.write("\t".join(labels) + "\n")
             np.savetxt(f,
                        opts,
                        delimiter="\t",
-                       fmt=["%.2f", "%.4f", "%.4f"],
+                       fmt=fmt,
                        )
