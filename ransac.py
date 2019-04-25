@@ -53,7 +53,7 @@ class Ransac():
     #--------------------------------------------------
     def ransac(self, start, final_fitting=True, use_tex=False):
         # error return value
-        fail_return = np.array([None]*4)
+        fail_return = np.array([None]*3)
         # plot extention
         ext = "png"
         if use_tex:
@@ -146,13 +146,13 @@ class Ransac():
             plt.close()
 
         # calculate additional information
-        detect_win_rate  = detect_win_pt.shape[0] / self.typical_det_num
         # extract points close to the estimated curve in a detection window
-        curve_points = self.model(detect_win_pt[:,0], opt) * 1e3
-        diff = curve_points - detect_win_pt[:,1]
-        detect_win_close_rate = len((diff < self.fit_dist).nonzero()[0]) / detect_win_pt.shape[0]
+        target_ = self.soundmap[(self.soundmap[:,0] >= opt[1] - self.window/2) & (self.soundmap[:,0] < opt[1] + self.window/2)]
+        curve_points = self.model(target_[:,0], opt) * 1e3
+        diff = curve_points - target_[:,1]
+        detect_win_close_rate = len((diff < self.fit_dist).nonzero()[0]) / target.shape[0]
 
-        return np.append(opt, np.array([detect_win_rate, detect_win_close_rate]))
+        return np.append(opt, np.array([detect_win_close_rate]))
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
