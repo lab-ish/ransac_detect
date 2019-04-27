@@ -62,7 +62,7 @@ class Ransac():
     #--------------------------------------------------
     def ransac(self, start, use_tex=False):
         # error return value
-        fail_return = np.array([None]*7)
+        fail_return = np.array([None]*8)
         # plot extention
         ext = "png"
         if use_tex:
@@ -150,10 +150,10 @@ class Ransac():
 
         # calculate rate of close points
         in_rate  = pt_in.shape[0]  / typnum_in
-        out_rate = pt_out.shape[0] / typnum_out
+        in_prate  = pt_in.shape[0]  / target_in.shape[0]
 
         detect = False
-        if (in_rate >= 10e-2) and (out_rate >= 5e-2):
+        if (pt_in.shape[0] > 30) and (in_prate >= 40e-2):
             detect = True
 
         #--------------------------------------------------
@@ -189,7 +189,7 @@ class Ransac():
             plt.savefig(plotfile, bbox_inches='tight')
             plt.close()
 
-        return np.concatenate((opt, [in_rate*1e2, out_rate*1e2, fit_win, det_win, detect]))
+        return np.concatenate((opt, [in_rate*1e2, in_prate*1e2, pt_in.shape[0], fit_win, det_win, detect]))
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
