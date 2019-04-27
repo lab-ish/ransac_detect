@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 
 #======================================================================
 class Ransac():
-    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None, win_rate=[0.9, 0.75], fit_thresh=[0.25, 0.1]):
+    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None, win_rate=[0.9, 0.60], fit_thresh=[0.25, 0.1]):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
         self.D          = D               # mic separation
@@ -62,7 +62,7 @@ class Ransac():
     #--------------------------------------------------
     def ransac(self, start, use_tex=False):
         # error return value
-        fail_return = np.array([None]*6)
+        fail_return = np.array([None]*7)
         # plot extention
         ext = "png"
         if use_tex:
@@ -138,6 +138,7 @@ class Ransac():
         curve_in  = self.model(target_in[:,0], opt) * 1e3
         curve_out = self.model(target_out[:,0], opt) * 1e3
 
+        # calculate distance
         dist_in  = np.abs(curve_in  - target_in[:,1])
         dist_out = np.abs(curve_out - target_out[:,1])
         pt_in  = target_in[dist_in < self.fit_coarse,:]
@@ -147,9 +148,20 @@ class Ransac():
         typnum_in  = 2*det_win / self.soundmap_step
         typnum_out = 2*(fit_win-det_win) / self.soundmap_step
 
+        # calculate rate of close points
+        in_rate  = pt_in.shape[0]  / typnum_in
+        out_rate = pt_out.shape[0] / typnum_out
+
+        detect = False
+        if (in_rate >= 10e-2) and (out_rate >= 5e-2):
+            detect = True
+
         #--------------------------------------------------
         if self.plot_base is not None:
-            plotfile = self.plot_base + "%.2f.%s" % (start, ext)
+            if detect:
+                plotfile = self.plot_base + "pos_%.2f.%s" % (start, ext)
+            else:
+                plotfile = self.plot_base + "neg_%.2f.%s" % (start, ext)
             fig = plt.figure()
             xlim = [np.min([start, opt[1]-fit_win]), np.max([start+2, opt[1]+fit_win])]
             target = self.soundmap[(self.soundmap[:,0] >= xlim[0]) & (self.soundmap[:,0] < xlim[1])]
@@ -177,7 +189,7 @@ class Ransac():
             plt.savefig(plotfile, bbox_inches='tight')
             plt.close()
 
-        return np.concatenate((opt, [pt_in.shape[0]/typnum_in*1e2, pt_out.shape[0]/typnum_out*1e2, fit_win, det_win]))
+        return np.concatenate((opt, [in_rate*1e2, out_rate*1e2, fit_win, det_win, detect]))
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
