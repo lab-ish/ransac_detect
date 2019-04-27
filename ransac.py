@@ -6,20 +6,26 @@
 # DO NOT REDISTRIBUTE THIS PROGRAM NOR A PART OF THIS PROGRAM.
 #
 
+import warnings
 import numpy as np
 import scipy.optimize as sopt
 import matplotlib.pyplot as plt
 
 #======================================================================
 class Ransac():
-    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None, fwin_rate=0.9):
+    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None, fwin_rate=0.9, dwin_rate=0.75):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
         self.D          = D               # mic separation
         self.L          = L               # distance between road and the mic
         self.trials     = trials          # number of RANSAC trials
         self.plot_base  = plot_base       # plot output filename base
-        self.fwin_rate  = fwin_rate       # rate to max delay to determine fiting window size in second fitting
+        self.fwin_rate  = fwin_rate       # rate to max delay for fitting window size in second fitting
+        self.dwin_rate  = dwin_rate       # rate to max delay for detection window size to finalize detection
+
+        if self.dwin_rate > self.fwin_rate:
+            warnings.warn("Detection window rate overrange. Use fitting window rate.\n")
+            self.dwin_rate = self.fwin_rate
 
         self.c          = 340.0               # sound speed in air
         self.model      = self.model_func     # fitting model function
@@ -37,9 +43,10 @@ class Ransac():
         time_step = np.diff(soundmap[:,0])
         time_step = np.min(time_step[time_step > 0])
 
-        # fitting window size base for second fitting
-        #   fitting window size is dependent on vehicle speed
+        # fitting and detection window size base
+        #   fitting and detection window size is dependent on vehicle speed
         self.fwin_base = np.sqrt(self.L**2/2/(1-self.fwin_rate) + self.D**2/4)
+        self.dwin_base = np.sqrt(self.L**2/2/(1-self.dwin_rate) + self.D**2/4)
 
         # CUI for plotting
         plt.switch_backend("agg")
@@ -53,7 +60,7 @@ class Ransac():
     #--------------------------------------------------
     def ransac(self, start, use_tex=False):
         # error return value
-        fail_return = np.array([None]*2)
+        fail_return = np.array([None]*4)
         # plot extention
         ext = "png"
         if use_tex:
@@ -78,12 +85,11 @@ class Ransac():
         opts = np.array([self.fit(rand_samples[i,:,:], start+self.window/2) for i in range(self.trials)])
         # drop invalid data
         opts = opts[~np.isnan(opts[:,0]),:]
+        if len(opts) == 0:
+            return fail_return
 
         # calculate points on the curve
-        if len(opts) > 0:
-            curve_points = self.model(target[:,0], opts) * 1e3
-        else:
-            return fail_return
+        curve_points = self.model(target[:,0], opts) * 1e3
 
         # calculate Euclidean distance between curve and data points
         diff = curve_points - np.tile(target[:,1], (opts.shape[0],1))
@@ -94,14 +100,16 @@ class Ransac():
         #--------------------------------------------------
         # second fitting
         #--------------------------------------------------
-        #  window size is calculated based on vehicle speed
+        # window size is calculated based on vehicle speed
         fit_win = self.fwin_base / np.abs(opt[0])
         # extract points in a window centered at t0
-        target_ = self.soundmap[(self.soundmap[:,0] >= opt[1] - fit_win) & (self.soundmap[:,0] < opt[1] + fit_win)]
+        target_ = self.soundmap[(self.soundmap[:,0] >= opt[1] - fit_win) & (self.soundmap[:,0] < opt[1] + fit_win),:]
+
         # calculate points on the estimated curve
         curve_points = self.model(target_[:,0], opt) * 1e3
         # calculate distance between the points and the curve
         diff = curve_points - target_[:,1]
+
         # final fitting with points near the initially estimated curve
         sub_opt_points = target_[(np.abs(diff) < self.fit_dist),:]
         opt = self.fit(sub_opt_points, opt[1])
@@ -110,9 +118,28 @@ class Ransac():
             return fail_return
 
         #--------------------------------------------------
-        # fitting completed
+        # fitting completed, finalize detection
         #--------------------------------------------------
+        # skip when t0 is out of first-step detection window
+        if (opt[1] < start) or (opt[1] > start+self.window):
+            return fail_return
 
+        # detection window
+        fit_win = self.fwin_base / np.abs(opt[0])
+        det_win = self.dwin_base / np.abs(opt[0])
+        # extract in-window and out-window data points
+        target__ = self.soundmap[(self.soundmap[:,0] >= opt[1] - fit_win) & (self.soundmap[:,0] < opt[1] + fit_win),:]
+        target_in  = target__[(target__[:,0] >= opt[1] - det_win) & (target__[:,0] <= opt[1] + det_win),:]
+        target_out = target__[~((target__[:,0] >= opt[1] - det_win) & (target__[:,0] <= opt[1] + det_win)),:]
+
+        # calculate points on the estimated curve
+        curve_in  = self.model(target_in[:,0], opt) * 1e3
+        curve_out = self.model(target_out[:,0], opt) * 1e3
+
+        dist_in  = np.mean(np.abs(curve_in  - target_in[:,1]))
+        dist_out = np.mean(np.abs(curve_out - target_out[:,1]))
+
+        #--------------------------------------------------
         if self.plot_base is not None:
             plotfile = self.plot_base + "%.2f.%s" % (start, ext)
             fig = plt.figure()
@@ -136,7 +163,7 @@ class Ransac():
             plt.savefig(plotfile, bbox_inches='tight')
             plt.close()
 
-        return opt
+        return np.concatenate((opt, [dist_in, dist_out]))
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
