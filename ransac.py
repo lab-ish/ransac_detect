@@ -13,15 +13,17 @@ import matplotlib.pyplot as plt
 
 #======================================================================
 class Ransac():
-    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None, fwin_rate=0.9, dwin_rate=0.75):
+    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None, win_rate=[0.9, 0.75], fit_thresh=[0.25, 0.1]):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
         self.D          = D               # mic separation
         self.L          = L               # distance between road and the mic
         self.trials     = trials          # number of RANSAC trials
         self.plot_base  = plot_base       # plot output filename base
-        self.fwin_rate  = fwin_rate       # rate to max delay for fitting window size in second fitting
-        self.dwin_rate  = dwin_rate       # rate to max delay for detection window size to finalize detection
+        self.fwin_rate  = win_rate[0]     # rate to max delay for fitting window size in second fitting
+        self.dwin_rate  = win_rate[1]     # rate to max delay for detection window size to finalize detection
+        self.fit_coarse = fit_thresh[0]   # distance to data points that are used in final fitting (coarse)
+        self.fit_fine   = fit_thresh[1]   # distance to data points that are used in final fitting (fine)
 
         if self.dwin_rate > self.fwin_rate:
             warnings.warn("Detection window rate overrange. Use fitting window rate.\n")
@@ -30,8 +32,7 @@ class Ransac():
         self.c          = 340.0               # sound speed in air
         self.model      = self.model_func     # fitting model function
         self.num_samp   = 2                   # number of random sampling in RANSAC
-        self.fit_coarse = 0.2                 # distance to data points that are used in final fitting (coarse)
-        self.fit_fine   = 0.1                 # distance to data points that are used in final fitting (fine)
+        self.soundmap_step = 128/48e3         # time step of soundmap data
 
         # drop useless data
         max_delay = (self.D / self.c) * 1.2 * 1e3
@@ -61,7 +62,7 @@ class Ransac():
     #--------------------------------------------------
     def ransac(self, start, use_tex=False):
         # error return value
-        fail_return = np.array([None]*4)
+        fail_return = np.array([None]*6)
         # plot extention
         ext = "png"
         if use_tex:
@@ -142,6 +143,10 @@ class Ransac():
         pt_in  = target_in[dist_in < self.fit_coarse,:]
         pt_out = target_out[dist_out < self.fit_fine,:]
 
+        # typical number of points
+        typnum_in  = 2*det_win / self.soundmap_step
+        typnum_out = 2*(fit_win-det_win) / self.soundmap_step
+
         #--------------------------------------------------
         if self.plot_base is not None:
             plotfile = self.plot_base + "%.2f.%s" % (start, ext)
@@ -172,7 +177,7 @@ class Ransac():
             plt.savefig(plotfile, bbox_inches='tight')
             plt.close()
 
-        return np.concatenate((opt, [pt_in.shape[0], pt_out.shape[0]]))
+        return np.concatenate((opt, [pt_in.shape[0]/typnum_in*1e2, pt_out.shape[0]/typnum_out*1e2, fit_win, det_win]))
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
