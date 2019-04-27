@@ -30,7 +30,8 @@ class Ransac():
         self.c          = 340.0               # sound speed in air
         self.model      = self.model_func     # fitting model function
         self.num_samp   = 2                   # number of random sampling in RANSAC
-        self.fit_dist   = 0.2                 # distance to data points that are used in final fitting
+        self.fit_coarse = 0.2                 # distance to data points that are used in final fitting (coarse)
+        self.fit_fine   = 0.1                 # distance to data points that are used in final fitting (fine)
 
         # drop useless data
         max_delay = (self.D / self.c) * 1.2 * 1e3
@@ -103,15 +104,15 @@ class Ransac():
         # window size is calculated based on vehicle speed
         fit_win = self.fwin_base / np.abs(opt[0])
         # extract points in a window centered at t0
-        target_ = self.soundmap[(self.soundmap[:,0] >= opt[1] - fit_win) & (self.soundmap[:,0] < opt[1] + fit_win),:]
+        target = self.soundmap[(self.soundmap[:,0] >= opt[1] - fit_win) & (self.soundmap[:,0] < opt[1] + fit_win),:]
 
         # calculate points on the estimated curve
-        curve_points = self.model(target_[:,0], opt) * 1e3
+        curve_points = self.model(target[:,0], opt) * 1e3
         # calculate distance between the points and the curve
-        diff = curve_points - target_[:,1]
+        diff = curve_points - target[:,1]
 
         # final fitting with points near the initially estimated curve
-        sub_opt_points = target_[(np.abs(diff) < self.fit_dist),:]
+        sub_opt_points = target[(np.abs(diff) < self.fit_coarse),:]
         opt = self.fit(sub_opt_points, opt[1])
         # return None when estimation failed
         if np.isnan(opt[0]):
@@ -128,21 +129,26 @@ class Ransac():
         fit_win = self.fwin_base / np.abs(opt[0])
         det_win = self.dwin_base / np.abs(opt[0])
         # extract in-window and out-window data points
-        target__ = self.soundmap[(self.soundmap[:,0] >= opt[1] - fit_win) & (self.soundmap[:,0] < opt[1] + fit_win),:]
-        target_in  = target__[(target__[:,0] >= opt[1] - det_win) & (target__[:,0] <= opt[1] + det_win),:]
-        target_out = target__[~((target__[:,0] >= opt[1] - det_win) & (target__[:,0] <= opt[1] + det_win)),:]
+        target = self.soundmap[(self.soundmap[:,0] >= opt[1] - fit_win) & (self.soundmap[:,0] < opt[1] + fit_win),:]
+        target_in  = target[(target[:,0] >= opt[1] - det_win) & (target[:,0] <= opt[1] + det_win),:]
+        target_out = target[~((target[:,0] >= opt[1] - det_win) & (target[:,0] <= opt[1] + det_win)),:]
 
         # calculate points on the estimated curve
         curve_in  = self.model(target_in[:,0], opt) * 1e3
         curve_out = self.model(target_out[:,0], opt) * 1e3
 
-        dist_in  = np.mean(np.abs(curve_in  - target_in[:,1]))
-        dist_out = np.mean(np.abs(curve_out - target_out[:,1]))
+        dist_in  = np.abs(curve_in  - target_in[:,1])
+        dist_out = np.abs(curve_out - target_out[:,1])
+        pt_in  = target_in[dist_in < self.fit_coarse,:]
+        pt_out = target_out[dist_out < self.fit_fine,:]
 
         #--------------------------------------------------
         if self.plot_base is not None:
             plotfile = self.plot_base + "%.2f.%s" % (start, ext)
             fig = plt.figure()
+            xlim = [np.min([start, opt[1]-fit_win]), np.max([start+2, opt[1]+fit_win])]
+            target = self.soundmap[(self.soundmap[:,0] >= xlim[0]) & (self.soundmap[:,0] < xlim[1])]
+            curve_points = self.model(target[:,0], opt) * 1e3
             #------------------------------
             if use_tex:
                 plt.rcParams['font.family'] = 'Times New Roman' # 全体のフォント
@@ -153,17 +159,20 @@ class Ransac():
                 plt.rcParams['pdf.use14corefonts'] = True
                 plt.rcParams['text.usetex'] = True
             #------------------------------
+            plt.xlim(xlim)
+            plt.ylim([-1.55,1.55])
             plt.xlabel("Time [s]")
             plt.ylabel("Sound Delay [ms]")
             plt.plot(target[:,0], target[:,1], 'o')
-            plt.plot(sub_opt_points[:,0], sub_opt_points[:,1], '.')
-            plt.plot(target_[:,0], curve_points, '-')
-            plt.xlim([start, start+self.window])
-            plt.ylim([-1.55,1.55])
+            plt.plot(pt_in[:,0], pt_in[:,1], 'y.')
+            plt.plot(pt_out[:,0], pt_out[:,1], 'y.')
+            plt.plot(target[:,0], curve_points, '-')
+            plt.vlines(opt[1] - det_win, -1.55, 1.55, colors='k', linestyles='dashed')
+            plt.vlines(opt[1] + det_win, -1.55, 1.55, colors='k', linestyles='dashed')
             plt.savefig(plotfile, bbox_inches='tight')
             plt.close()
 
-        return np.concatenate((opt, [dist_in, dist_out]))
+        return np.concatenate((opt, [pt_in.shape[0], pt_out.shape[0]]))
 
     #--------------------------------------------------
     def fit(self, points, time_shift):

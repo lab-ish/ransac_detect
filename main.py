@@ -76,7 +76,7 @@ if __name__ == '__main__':
         r.plot_base = args.plot
 
     # labels for columns in opts
-    labels = ['#start', 'v', 't0', 'dist_in', 'dist_out']
+    labels = ['#start', 'v', 't0', 'num_in', 'num_out']
     opts = np.empty([int(np.ceil((end-start)/args.step)), len(labels)])
     opts[:,0] = np.arange(start, end, args.step)
     for cnt in range(opts.shape[0]):
