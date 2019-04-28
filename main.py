@@ -9,7 +9,7 @@
 import numpy as np
 import pandas as pd
 
-import ransac
+import det_ransac
 
 #======================================================================
 # 引数処理
@@ -58,7 +58,7 @@ if __name__ == '__main__':
     # load sound map data
     soundmap = np.loadtxt(args.infile, usecols=[1,3])
 
-    r = ransac.Ransac(soundmap, window=args.window, trials=args.trials)
+    r = det_ransac.Detect(soundmap, window=args.window, trials=args.trials)
 
     start = 0.
     end = r.soundmap[-1,0]
@@ -72,26 +72,30 @@ if __name__ == '__main__':
             start = float(rng[0])
             end   = float(rng[1])
 
-    if args.plot is not None:
-        r.plot_base = args.plot
-
     # labels for columns in opts
-    labels = ['#start', 'v', 't0', 'in_rate', 'in_prate', 'in_num', 'fit_win', 'det_win', 'detect']
-    opts = np.empty([int(np.ceil((end-start)/args.step)), len(labels)])
-    opts[:,0] = np.arange(start, end, args.step)
-    for cnt in range(opts.shape[0]):
-        opts[cnt,1:] = r.ransac(opts[cnt,0])
-
-    # drop nans
-    opts = opts[~np.isnan(opts[:,1]),:]
+    labels = ['v', 't0', 'detect',
+              'fit_win',
+              'det_win',
+              'in_rate',
+              'in_prate',
+              'in_num',
+              ]
+    df = pd.DataFrame(columns=labels)
+    df.index.name = 'start'
+    for start in np.arange(start, end, args.step):
+        o = r.detect(start, args.plot + '%.2f.png' % start)
+        if o is not None:
+            result = {k:v for k,v in o.items() if k in labels}
+            result['in_num'] = o['pt_in'].shape[0]
+            df = df.append(pd.Series(result, name=start))
 
     if args.outfile is not None:
-        fmt = ["%.2f"]
-        fmt.extend(["%.4f"]*(len(labels)-1))
         with open(args.outfile, "w") as f:
-            f.write("\t".join(labels) + "\n")
-            np.savetxt(f,
-                       opts,
-                       delimiter="\t",
-                       fmt=fmt,
-                       )
+            f.write("#")
+            df.to_csv(f,
+                      sep="\t",
+                      index=True,
+                      na_rep='-',
+                      mode='a',
+                      float_format='%.4f',
+                      )
