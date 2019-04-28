@@ -8,10 +8,10 @@
 
 import numpy as np
 
-from ransac import Ransac
+import det_ransac
 
 #==========================================================================
-class SAVeD(Ransac):
+class Detect(det_ransac.Detect):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -36,6 +36,10 @@ class SAVeD(Ransac):
             self.soundmap = np.delete(self.soundmap, np.concatenate((pt_in, pt_out)), axis=0)
 
         return ret
+
+    #----------------------------------------------------------------------
+    def plotting(self, *args, **kwargs):
+        return super().plotting(*args, **kwargs, soundmap=self.soundmap_orig)
 
 #==========================================================================
 if __name__ == '__main__':

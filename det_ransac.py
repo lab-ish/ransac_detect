@@ -13,7 +13,7 @@ import scipy.optimize as sopt
 import matplotlib.pyplot as plt
 
 #======================================================================
-class Ransac():
+class Detect():
     def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, win_rate=[0.9, 0.60], fit_thresh=[0.25, 0.1]):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
@@ -60,7 +60,7 @@ class Ransac():
         return
 
     #--------------------------------------------------
-    def detect(self, start):
+    def detect(self, start, plotfile=None):
         # check time range
         if start > self.max_start:
             return None
@@ -83,7 +83,7 @@ class Ransac():
         #--------------------------------------------------
 
         # extract points close to an estimated curve
-        fit_win, det_win, pt_in, _, target_in = self.extract_close_pts(opt)[:5]
+        fit_win, det_win, pt_in, pt_out, target_in = self.extract_close_pts(opt)[:5]
 
         # typical number of points
         typnum_in  = 2*det_win / self.soundmap_step
@@ -101,7 +101,20 @@ class Ransac():
         if (pt_in.shape[0] > 30) and (in_prate >= 40e-2):
             detect = True
 
-        return np.concatenate((opt, [detect, fit_win, det_win, in_rate, in_prate, pt_in.shape[0]]))
+        # plot
+        if plotfile is not None:
+            self.plotting(plotfile, start, opt, np.concatenate((pt_in, pt_out)), detect)
+
+        return {'v':        opt[0],
+                't0':       opt[1],
+                'detect':   detect,
+                'fit_win':  fit_win,
+                'det_win':  det_win,
+                'in_rate':  in_rate,
+                'in_prate': in_prate,
+                'pt_in':    pt_in,
+                'pt_out':   pt_out,
+                }
 
     #--------------------------------------------------
     def first_fitting(self, start):
@@ -149,13 +162,16 @@ class Ransac():
         return opt
 
     #--------------------------------------------------
-    def extract_close_pts(self, opt):
+    def extract_close_pts(self, opt, soundmap=None):
+        if soundmap is None:
+            soundmap = self.soundmap
+
         # detection window
         fit_win = self.fwin_base / np.abs(opt[0])
         det_win = self.dwin_base / np.abs(opt[0])
         # extract in-window and out-window data points
-        target = (self.soundmap[:,0] >= opt[1] - fit_win) & (self.soundmap[:,0] < opt[1] + fit_win)
-        target_in  = (self.soundmap[:,0] >= opt[1] - det_win) & (self.soundmap[:,0] <= opt[1] + det_win)
+        target = (soundmap[:,0] >= opt[1] - fit_win) & (soundmap[:,0] < opt[1] + fit_win)
+        target_in  = (soundmap[:,0] >= opt[1] - det_win) & (soundmap[:,0] <= opt[1] + det_win)
         target_out = target ^ target_in
 
         target = np.nonzero(target)[0]
@@ -163,26 +179,27 @@ class Ransac():
         target_out = np.nonzero(target_out)[0]
 
         # calculate points on the estimated curve
-        curve_in  = self.model(self.soundmap[target_in,0], opt) * 1e3
-        curve_out = self.model(self.soundmap[target_out,0], opt) * 1e3
+        curve_in  = self.model(soundmap[target_in,0], opt) * 1e3
+        curve_out = self.model(soundmap[target_out,0], opt) * 1e3
 
         # calculate distance
-        dist_in  = np.abs(curve_in  - self.soundmap[target_in,1])
-        dist_out = np.abs(curve_out - self.soundmap[target_out,1])
+        dist_in  = np.abs(curve_in  - soundmap[target_in,1])
+        dist_out = np.abs(curve_out - soundmap[target_out,1])
         pt_in  = target_in[dist_in < self.fit_coarse]
         pt_out = target_out[dist_out < self.fit_fine]
 
         return fit_win, det_win, pt_in, pt_out, target_in, target_out, target
 
     #--------------------------------------------------
-    def plotting(self, plotfile, start, opt, soundmap=None):
+    def plotting(self, plotfile, start, opt, close_pts, detect=True, soundmap=None):
         if soundmap is None:
             soundmap = self.soundmap
 
-        # retrieve points
-        fit_win, det_win, pt_in, pt_out = self.extract_close_pts(opt)[:4]
         # plot xrange
+        fit_win = self.fwin_base / np.abs(opt[0])
+        det_win = self.dwin_base / np.abs(opt[0])
         xlim = [np.min([start, opt[1]-fit_win]), np.max([start+2, opt[1]+fit_win])]
+
         target = (soundmap[:,0] >= xlim[0]) & (soundmap[:,0] < xlim[1])
         curve_points = self.model(soundmap[target,0], opt) * 1e3
 
@@ -202,8 +219,10 @@ class Ransac():
         plt.xlabel("Time [s]")
         plt.ylabel("Sound Delay [ms]")
         plt.plot(soundmap[target,0], soundmap[target,1], 'o')
-        plt.plot(soundmap[pt_in,0],  soundmap[pt_in,1], 'y.')
-        plt.plot(soundmap[pt_out,0], soundmap[pt_out,1], 'y.')
+        if detect:
+            plt.plot(soundmap[close_pts,0],  soundmap[close_pts,1], 'r.')
+        else:
+            plt.plot(soundmap[close_pts,0],  soundmap[close_pts,1], 'y.')
         plt.plot(soundmap[target,0], curve_points, '-')
         plt.vlines(opt[1] - det_win, -1.55, 1.55, colors='k', linestyles='dashed')
         plt.vlines(opt[1] + det_win, -1.55, 1.55, colors='k', linestyles='dashed')
