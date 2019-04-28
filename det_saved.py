@@ -30,6 +30,9 @@ class Detect(det_ransac.Detect):
     def detect(self, *args, **kwargs):
         ret = super().detect(*args, **kwargs)
 
+        if ret is None:
+            return ret
+
         # remove soundmap points when a vehicle is detected
         if ret['detect']:
             self.soundmap = np.delete(self.soundmap,
