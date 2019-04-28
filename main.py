@@ -76,11 +76,15 @@ if __name__ == '__main__':
         r.plot_base = args.plot
 
     # labels for columns in opts
-    labels = ['#start', 'v', 't0', 'in_rate', 'in_prate', 'in_num', 'fit_win', 'det_win', 'detect']
+    labels = ['#start', 'v', 't0', 'detect', 'fit_win', 'det_win', 'in_rate', 'in_prate', 'in_num']
     opts = np.empty([int(np.ceil((end-start)/args.step)), len(labels)])
     opts[:,0] = np.arange(start, end, args.step)
     for cnt in range(opts.shape[0]):
-        opts[cnt,1:] = r.ransac(opts[cnt,0])
+        o = r.ransac(opts[cnt,0])
+        if o is not None:
+            opts[cnt,1:] = o
+        else:
+            opts[cnt,1:] = np.nan
 
     # drop nans
     opts = opts[~np.isnan(opts[:,1]),:]

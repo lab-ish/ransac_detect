@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 
 #======================================================================
 class Ransac():
-    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None, win_rate=[0.9, 0.60], fit_thresh=[0.25, 0.1]):
+    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, plot_base=None, use_tex=False, win_rate=[0.9, 0.60], fit_thresh=[0.25, 0.1]):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
         self.D          = D               # mic separation
@@ -33,6 +33,7 @@ class Ransac():
         self.model      = self.model_func     # fitting model function
         self.num_samp   = 2                   # number of random sampling in RANSAC
         self.soundmap_step = 128/48e3         # time step of soundmap data
+        self.ext = "eps" if use_tex else "png" # plot file extension
 
         # drop useless data
         max_delay = (self.D / self.c) * 1.2 * 1e3
@@ -60,32 +61,30 @@ class Ransac():
         return
 
     #--------------------------------------------------
-    def ransac(self, start, use_tex=False):
-        # error return value
-        fail_return = np.array([None]*8)
-        # plot extention
-        ext = "png"
-        if use_tex:
-            ext = "eps"
-
+    def ransac(self, start):
         # check time range
         if start > self.max_start:
-            return fail_return
+            return None
 
         # first fitting
         opt = self.first_fitting(start)
+        if opt is None:
+            return None
         # final fitting
         opt = self.final_fitting(opt)
+        if opt is None:
+            return None
+
+        # skip when t0 is out of first-step detection window
+        if (opt[1] < start) or (opt[1] > start+self.window):
+            return None
 
         #--------------------------------------------------
         # fitting completed, finalize detection
         #--------------------------------------------------
-        # skip when t0 is out of first-step detection window
-        if (opt[1] < start) or (opt[1] > start+self.window):
-            return fail_return
 
         # extract points close to an estimated curve
-        fit_win, det_win, pt_in, pt_out, target_in = self.extract_close_pts(opt)
+        fit_win, det_win, pt_in, _, target_in = self.extract_close_pts(opt)[:5]
 
         # typical number of points
         typnum_in  = 2*det_win / self.soundmap_step
@@ -93,7 +92,10 @@ class Ransac():
 
         # calculate rate of close points
         in_rate  = len(pt_in)  / typnum_in
-        in_prate  = len(pt_in) / len(target_in)
+        if len(target_in) > 0:
+            in_prate  = len(pt_in) / len(target_in)
+        else:
+            return None
 
         # final decision
         detect = False
@@ -101,39 +103,13 @@ class Ransac():
             detect = True
 
         #--------------------------------------------------
-        if self.plot_base is not None:
-            if detect:
-                plotfile = self.plot_base + "pos_%.2f.%s" % (start, ext)
-            else:
-                plotfile = self.plot_base + "neg_%.2f.%s" % (start, ext)
-            fig = plt.figure()
-            xlim = [np.min([start, opt[1]-fit_win]), np.max([start+2, opt[1]+fit_win])]
-            target = (self.soundmap[:,0] >= xlim[0]) & (self.soundmap[:,0] < xlim[1])
-            curve_points = self.model(self.soundmap[target,0], opt) * 1e3
-            #------------------------------
-            if use_tex:
-                plt.rcParams['font.family'] = 'Times New Roman' # 全体のフォント
-                plt.rcParams['font.size'] = 18                  # フォントサイズ
-                plt.rcParams['axes.linewidth'] = 1              # 軸の太さ
-                # EPS出力のためのおまじない
-                plt.rcParams['ps.useafm'] = True
-                plt.rcParams['pdf.use14corefonts'] = True
-                plt.rcParams['text.usetex'] = True
-            #------------------------------
-            plt.xlim(xlim)
-            plt.ylim([-1.55,1.55])
-            plt.xlabel("Time [s]")
-            plt.ylabel("Sound Delay [ms]")
-            plt.plot(self.soundmap[target,0], self.soundmap[target,1], 'o')
-            plt.plot(self.soundmap[pt_in,0], self.soundmap[pt_in,1], 'y.')
-            plt.plot(self.soundmap[pt_out,0], self.soundmap[pt_out,1], 'y.')
-            plt.plot(self.soundmap[target,0], curve_points, '-')
-            plt.vlines(opt[1] - det_win, -1.55, 1.55, colors='k', linestyles='dashed')
-            plt.vlines(opt[1] + det_win, -1.55, 1.55, colors='k', linestyles='dashed')
-            plt.savefig(plotfile, bbox_inches='tight')
-            plt.close()
+        # plot
+        if detect:
+            self.plotting(start, opt, 'pos_')
+        else:
+            self.plotting(start, opt, 'neg_')
 
-        return opt
+        return np.concatenate((opt, [detect, fit_win, det_win, in_rate, in_prate, pt_in.shape[0]]))
 
     #--------------------------------------------------
     def first_fitting(self, start):
@@ -150,7 +126,7 @@ class Ransac():
         # drop invalid data
         opts = opts[~np.isnan(opts[:,0]),:]
         if len(opts) == 0:
-            return fail_return
+            return None
 
         # calculate points on the curve
         curve_points = self.model(target[:,0], opts) * 1e3
@@ -204,7 +180,52 @@ class Ransac():
         pt_in  = target_in[dist_in < self.fit_coarse]
         pt_out = target_out[dist_out < self.fit_fine]
 
-        return fit_win, det_win, pt_in, pt_out, target_in
+        return fit_win, det_win, pt_in, pt_out, target_in, target_out, target
+
+    #--------------------------------------------------
+    def plotting(self, start, opt, pre='', soundmap=None):
+        if self.plot_base is None:
+            return False
+
+        if soundmap is None:
+            soundmap = self.soundmap
+
+        # retrieve points
+        fit_win, det_win, pt_in, pt_out = self.extract_close_pts(opt)[:4]
+
+        # plot output file name
+        plotfile = self.plot_base + "%s%.2f.%s" % (pre, start, self.ext)
+
+        fig = plt.figure()
+        xlim = [np.min([start, opt[1]-fit_win]), np.max([start+2, opt[1]+fit_win])]
+
+        target = (soundmap[:,0] >= xlim[0]) & (soundmap[:,0] < xlim[1])
+        curve_points = self.model(soundmap[target,0], opt) * 1e3
+
+        #------------------------------
+        if self.ext == "eps":
+            plt.rcParams['font.family'] = 'Times New Roman' # 全体のフォント
+            plt.rcParams['font.size'] = 18                  # フォントサイズ
+            plt.rcParams['axes.linewidth'] = 1              # 軸の太さ
+            # EPS出力のためのおまじない
+            plt.rcParams['ps.useafm'] = True
+            plt.rcParams['pdf.use14corefonts'] = True
+            plt.rcParams['text.usetex'] = True
+        #------------------------------
+        plt.xlim(xlim)
+        plt.ylim([-1.55,1.55])
+        plt.xlabel("Time [s]")
+        plt.ylabel("Sound Delay [ms]")
+        plt.plot(soundmap[target,0], soundmap[target,1], 'o')
+        plt.plot(soundmap[pt_in,0],  soundmap[pt_in,1], 'y.')
+        plt.plot(soundmap[pt_out,0], soundmap[pt_out,1], 'y.')
+        plt.plot(soundmap[target,0], curve_points, '-')
+        plt.vlines(opt[1] - det_win, -1.55, 1.55, colors='k', linestyles='dashed')
+        plt.vlines(opt[1] + det_win, -1.55, 1.55, colors='k', linestyles='dashed')
+        plt.savefig(plotfile, bbox_inches='tight')
+        plt.close()
+
+        return True
 
     #--------------------------------------------------
     def fit(self, points, time_shift):
