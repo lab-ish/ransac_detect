@@ -82,12 +82,12 @@ if __name__ == '__main__':
               ]
     df = pd.DataFrame(columns=labels)
     df.index.name = 'start'
-    for start in np.arange(start, end, args.step):
-        o = r.detect(start, args.plot + '%.2f.png' % start)
+    for s in np.arange(start, end, args.step):
+        o = r.detect(s, args.plot + '%.2f.png' % s)
         if o is not None:
             result = {k:v for k,v in o.items() if k in labels}
             result['in_num'] = o['pt_in'].shape[0]
-            df = df.append(pd.Series(result, name=start))
+            df = df.append(pd.Series(result, name=s))
 
     if args.outfile is not None:
         with open(args.outfile, "w") as f:
