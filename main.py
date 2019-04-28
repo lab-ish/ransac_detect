@@ -72,23 +72,18 @@ if __name__ == '__main__':
             start = float(rng[0])
             end   = float(rng[1])
 
-    if args.plot is not None:
-        r.plot_base = args.plot
-
     # labels for columns in opts
     labels = ['#start', 'v', 't0', 'detect', 'fit_win', 'det_win', 'in_rate', 'in_prate', 'in_num']
     opts = np.empty([int(np.ceil((end-start)/args.step)), len(labels)])
     opts[:,0] = np.arange(start, end, args.step)
     for cnt in range(opts.shape[0]):
-        o = r.ransac(opts[cnt,0])
+        o = r.detect(opts[cnt,0])
         if o is not None:
             opts[cnt,1:] = o
-            #--------------------------------------------------
             # plot
-            if o[2]:
-                r.plotting(opts[cnt,0], o[:2], 'pos_')
-            else:
-                r.plotting(opts[cnt,0], o[:2], 'neg_')
+            if args.plot is not None:
+                detect = 'pos' if o[2] else 'neg'
+                r.plotting(args.plot + detect + '_%.2f.png' % opts[cnt,0], opts[cnt,0], o[:2])
         else:
             opts[cnt,1:] = np.nan
 
