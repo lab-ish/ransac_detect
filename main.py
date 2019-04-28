@@ -113,7 +113,7 @@ if __name__ == '__main__':
             result['in_num'] = o['pt_in'].shape[0]
             df = df.append(pd.Series(result, name=s))
 
-    with open(save_base + '.tsv', 'w') as f:
+    with open(save_base + '_result.tsv', 'w') as f:
         f.write('#')
         df.to_csv(f,
                   sep="\t",
