@@ -102,13 +102,6 @@ class Ransac():
         if (pt_in.shape[0] > 30) and (in_prate >= 40e-2):
             detect = True
 
-        #--------------------------------------------------
-        # plot
-        if detect:
-            self.plotting(start, opt, 'pos_')
-        else:
-            self.plotting(start, opt, 'neg_')
-
         return np.concatenate((opt, [detect, fit_win, det_win, in_rate, in_prate, pt_in.shape[0]]))
 
     #--------------------------------------------------

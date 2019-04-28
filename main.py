@@ -83,6 +83,12 @@ if __name__ == '__main__':
         o = r.ransac(opts[cnt,0])
         if o is not None:
             opts[cnt,1:] = o
+            #--------------------------------------------------
+            # plot
+            if o[2]:
+                r.plotting(opts[cnt,0], o[:2], 'pos_')
+            else:
+                r.plotting(opts[cnt,0], o[:2], 'neg_')
         else:
             opts[cnt,1:] = np.nan
 
