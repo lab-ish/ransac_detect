@@ -191,17 +191,17 @@ class Detect():
         return fit_win, det_win, pt_in, pt_out, target_in, target_out, target
 
     #--------------------------------------------------
-    def plotting(self, plotfile, start, opt, close_pts, detect=True, soundmap=None):
-        if soundmap is None:
-            soundmap = self.soundmap
+    def plotting(self, plotfile, start, opt, close_pts, detect=True, orig_soundmap=None):
+        if orig_soundmap is None:
+            orig_soundmap = self.soundmap
 
         # plot xrange
         fit_win = self.fwin_base / np.abs(opt[0])
         det_win = self.dwin_base / np.abs(opt[0])
         xlim = [np.min([start, opt[1]-fit_win]), np.max([start+2, opt[1]+fit_win])]
 
-        target = (soundmap[:,0] >= xlim[0]) & (soundmap[:,0] < xlim[1])
-        curve_points = self.model(soundmap[target,0], opt) * 1e3
+        target = (orig_soundmap[:,0] >= xlim[0]) & (orig_soundmap[:,0] < xlim[1])
+        curve_points = self.model(orig_soundmap[target,0], opt) * 1e3
 
         fig = plt.figure()
         #------------------------------
@@ -218,12 +218,12 @@ class Detect():
         plt.ylim([-1.55,1.55])
         plt.xlabel("Time [s]")
         plt.ylabel("Sound Delay [ms]")
-        plt.plot(soundmap[target,0], soundmap[target,1], 'o')
+        plt.plot(orig_soundmap[target,0], orig_soundmap[target,1], 'o')
         if detect:
-            plt.plot(soundmap[close_pts,0],  soundmap[close_pts,1], 'r.')
+            plt.plot(self.soundmap[close_pts,0], self.soundmap[close_pts,1], 'r.')
         else:
-            plt.plot(soundmap[close_pts,0],  soundmap[close_pts,1], 'y.')
-        plt.plot(soundmap[target,0], curve_points, '-')
+            plt.plot(self.soundmap[close_pts,0], self.soundmap[close_pts,1], 'y.')
+        plt.plot(orig_soundmap[target,0], curve_points, '-')
         plt.vlines(opt[1] - det_win, -1.55, 1.55, colors='k', linestyles='dashed')
         plt.vlines(opt[1] + det_win, -1.55, 1.55, colors='k', linestyles='dashed')
         plt.savefig(plotfile, bbox_inches='tight')

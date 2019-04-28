@@ -31,15 +31,16 @@ class Detect(det_ransac.Detect):
         ret = super().detect(*args, **kwargs)
 
         # remove soundmap points when a vehicle is detected
-        if ret[2] == 1:
-            _, _, pt_in, pt_out = self.extract_close_pts(ret[:2])[:4]
-            self.soundmap = np.delete(self.soundmap, np.concatenate((pt_in, pt_out)), axis=0)
+        if ret['detect']:
+            self.soundmap = np.delete(self.soundmap,
+                                      np.concatenate((ret['pt_in'], ret['pt_out'])),
+                                      axis=0)
 
         return ret
 
     #----------------------------------------------------------------------
     def plotting(self, *args, **kwargs):
-        return super().plotting(*args, **kwargs, soundmap=self.soundmap_orig)
+        return super().plotting(*args, **kwargs, orig_soundmap=self.soundmap_orig)
 
 #==========================================================================
 if __name__ == '__main__':
