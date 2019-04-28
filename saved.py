@@ -7,50 +7,33 @@
 #
 
 import numpy as np
-import copy
 
 from ransac import Ransac
 
 #==========================================================================
 class SAVeD(Ransac):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # store original soundmap data
+        self.soundmap_orig = np.array(self.soundmap)
+        return
 
     #----------------------------------------------------------------------
     # restore soundmap data
     def reset(self):
-        try:
-            self.soundmap = copy.deepcopy(self.soundmap_orig)
-        except:
-            return False
-        return True
+        self.soundmap = np.array(self.soundmap_orig)
+        return
 
     #----------------------------------------------------------------------
     # override ransac with SAVeD
-    def ransac(self, start, use_tex=False):
-        # store original soundmap data
-        if not 'soundmap_orig' in self.__dict__.keys():
-            self.soundmap_orig = copy.deepcopy(self.soundmap)
+    def detect(self, *args, **kwargs):
+        ret = super().detect(*args, **kwargs)
 
-        ret = super(SAVeD, self).ransac(start, use_tex)
-
-        # remove soundmap points close to an estimated curve
-        if not np.isnan(ret[0]):
-            # detection window
-            fit_win = self.fwin_base / np.abs(ret[0])
-            det_win = self.dwin_base / np.abs(ret[0])
-            # extract in-window and out-window data points
-            target = self.soundmap[(self.soundmap[:,0] >= ret[1] - fit_win) & (self.soundmap[:,0] < ret[1] + fit_win),:]
-            target_in  = target[(target[:,0] >= ret[1] - det_win) & (target[:,0] <= ret[1] + det_win),:]
-            target_out = target[~((target[:,0] >= ret[1] - det_win) & (target[:,0] <= ret[1] + det_win)),:]
-
-            # calculate points on the estimated curve
-            curve_in  = self.model(target_in[:,0], ret[:2]) * 1e3
-            curve_out = self.model(target_out[:,0], ret[:2]) * 1e3
-
-            # calculate distance
-            dist_in  = np.abs(curve_in  - target_in[:,1])
-            dist_out = np.abs(curve_out - target_out[:,1])
-            pt_in  = target_in[dist_in < self.fit_coarse,:]
-            pt_out = target_out[dist_out < self.fit_fine,:]
+        # remove soundmap points when a vehicle is detected
+        if ret[2] == 1:
+            _, _, pt_in, pt_out = self.extract_close_pts(ret[:2])[:4]
+            self.soundmap = np.delete(self.soundmap, np.concatenate((pt_in, pt_out)), axis=0)
 
         return ret
 
