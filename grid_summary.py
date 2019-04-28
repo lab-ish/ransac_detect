@@ -1,0 +1,148 @@
+# -*- coding: utf-8 -*-
+#
+# Copyright (c) 2018, Shigemi ISHIDA
+# All rights reserved.
+#
+# DO NOT REDISTRIBUTE THIS PROGRAM NOR A PART OF THIS PROGRAM.
+#
+
+import re
+import os
+import sys
+import importlib
+import numpy as np
+import pandas as pd
+
+#==========================================================================
+class GridSummary():
+    def __init__(self):
+        self.param_in = None    # parameter組み合わせ情報のファイル名
+        self.param = None       # parameter組み合わせ情報
+        self.vars = None        # 変更しているパラメータのリスト
+        self.lim_param = None   # 変更しているパラメータのみの情報
+        self.config = None      # 0番目のconfigファイル
+
+        return
+
+    #----------------------------------------------------------------------
+    def load_grid(self, param_file):
+        self.param_in = param_file # parameter組み合わせ情報のファイル名
+
+        # パラメータ情報ファイルを読み込み
+        self.param = pd.read_csv(param_file, delimiter='\t')
+        # カラム名の最初を補正
+        first_col = self.param.columns[0]
+        self.param = self.param.rename(columns={first_col: re.sub('#[ ]*', '', first_col)})
+        # cntをindexにする
+        self.param.index = self.param.cnt
+        self.param = self.param.drop(columns='cnt')
+
+        # 変更しているパラメータを抽出
+        self.extract_vars()
+
+        return
+
+    #----------------------------------------------------------------------
+    def load_config(self, conf_file=None):
+        if self.param_in is None:
+            return False
+
+        # configが指定されていないときは自動推定
+        if conf_file is None:
+            # base_nameを取得して、「_param」を除去
+            base_path = os.path.dirname(self.param_in)
+            base_file, base_ext = os.path.splitext(os.path.basename(self.param_in))
+            base_name = "_".join(base_file.split('_')[:-1])
+            conf_file = "%s/%s_0_config.py" % (base_path, base_name)
+
+        # configを読み込み
+        self.config = self.load_class(conf_file)
+
+        return True
+
+    #----------------------------------------------------------------------
+    def extract_vars(self):
+        if self.param is None:
+            return None
+
+        # parameter組み合わせ情報の全カラム名
+        cols = np.array(self.param.columns)
+        # 各カラムのパターン数
+        col_count = np.array([self.param.groupby(col)[col].unique().count() for col in cols])
+
+        # 変更しているパラメータのみを抽出
+        #   ただしconf_fileは除外
+        self.vars = cols[(col_count > 1).nonzero()[0]]
+        self.vars = self.vars[self.vars != 'conf_file']
+        self.lim_param = pd.DataFrame(self.param[self.vars])
+
+        return self.vars
+
+    #----------------------------------------------------------------------
+    # クラスファイルを読み込み
+    def load_class(self, class_file):
+        # classファイルのpathをimport pathに追加
+        base_path = os.path.dirname(class_file)
+        base_file, base_ext = os.path.splitext(os.path.basename(class_file))
+        sys.path.append(base_path)
+        base_name = base_file.split("_")[:2]
+
+        return importlib.import_module(base_file)
+
+    #----------------------------------------------------------------------
+    # 各gridの結果に対してfuncを適用してlistに格納，indexとともに返却
+    def apply_grid(self, func, postfix=''):
+        if self.vars is None:
+            return None
+
+        # base_nameを取得して、「_param」を除去
+        base_path = os.path.dirname(self.param_in)
+        base_file, base_ext = os.path.splitext(os.path.basename(self.param_in))
+        base_name = "_".join(base_file.split('_')[:-1])
+
+        ret = []
+        index = pd.Series(self.param.index)
+        for cnt in index:
+            # 各gridの結果ファイルを読み込み
+            result_file = "%s/%s_%d_result%s.tsv" % (base_path, base_name, cnt, postfix)
+            result = pd.read_csv(result_file, sep='\t')
+            # 結果にfuncを適用して結果を格納
+            ret.append(func(result))
+
+        return ret, index
+
+#==========================================================================
+# 引数処理
+def arg_parser():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("param_file", type=str, action="store",
+                    help="parameter combinations info file",
+                    )
+    return ap
+
+#----------------------------------------------------------------------
+def summarize(result):
+    ret = {}
+    ret['detect_rate'] = np.sum(result.detect) / len(result)
+
+    return ret
+
+#==========================================================================
+if __name__ == '__main__':
+    parser = arg_parser()
+    args = parser.parse_args()
+
+    # grid searchクラスをインスタンス化
+    g = GridSummary()
+
+    # パラメータ情報を読み込み
+    g.load_grid(args.param_file)
+
+    # 集計
+    ret, index = g.apply_grid(summarize)
+    ret = pd.DataFrame(ret, index=index)
+    # 結果を連結（きちんと一致するもののみを残す）
+    g.param = pd.concat([g.param, ret], axis=1, join='inner')
+
+    print(g.param)
