@@ -16,37 +16,54 @@ class Eval():
         self.est = est
         self.time_thresh = time_thresh
 
-        # add column for detection mark
-        truth['detected'] = False
+        # add column for detection mark in truth data
+        self.truth['detected'] = False
 
         return
 
     #----------------------------------------------------------------------
     def summarize(self):
-        if not 'correct' in self.est.columns:
+        if not 'detected' in self.est.columns:
             return None
 
         # true positive
-        tp = self.est[self.est.detect & self.est.correct]
+        tp = self.est[self.est.detect & self.est.detected]
         # false negative
         fn = self.truth[~self.truth.detected]
         # false positive
-        fp = self.est[self.est.detect & ~self.est.correct]
+        fp = self.est[self.est.detect & ~self.est.detected]
 
         return tp, fn, fp
 
     #----------------------------------------------------------------------
     def eval_detection(self):
-        self.est['correct'] = self.est.apply(self.single_eval, axis=1)
-        return self.est.correct
+        # check if execution is first time
+        if 'dir' in self.est.columns:
+            return True
+
+        # drop unused columns
+        self.est = self.est.drop([
+            'start',
+            'fit_win',
+            'det_win',
+            'in_rate',
+            'in_prate',
+            'in_num',
+            ], axis=1)
+
+        # add column for direction
+        self.est['dir'] = self.est.apply(lambda x: 'L2R' if x.v >= 0 else 'R2L', axis=1)
+
+        self.est['detected'] = self.est.apply(self.single_eval, axis=1)
+        return True
 
     #----------------------------------------------------------------------
     def single_eval(self, s):
         if not s.detect:
             return False
-        
+
         # calculate time difference
-        timediff = (np.abs(self.truth[~self.truth.detected].time - s.t0)).sort_values()
+        timediff = (np.abs(self.truth[(self.truth.dir == s.dir) & ~self.truth.detected].time - s.t0)).sort_values()
         if len(timediff) == 0:
             return False
 
@@ -92,4 +109,6 @@ if __name__ == '__main__':
     e = Eval(truth, est, args.time_thresh)
     e.eval_detection()
 
-    tp, fn, fp = e.summarize()
+    evals = e.summarize()
+    if evals is not None:
+        tp, fn, fp = evals
