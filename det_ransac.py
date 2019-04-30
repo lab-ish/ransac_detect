@@ -121,6 +121,10 @@ class Detect():
         # extract points in a window
         target = self.soundmap[(self.soundmap[:,0] >= start) & (self.soundmap[:,0] < start+self.window),:]
 
+        # insufficient point extraction is fitting failure
+        if target.shape[0] < self.num_samp:
+            return None
+
         # random sampling for self.trials times
         rand_idx = np.random.randint(0,target.shape[0],self.trials*self.num_samp)
         rand_samples = target[rand_idx,:]
