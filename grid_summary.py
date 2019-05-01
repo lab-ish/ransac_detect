@@ -13,6 +13,8 @@ import importlib
 import numpy as np
 import pandas as pd
 
+import eval
+
 #==========================================================================
 class GridSummary():
     def __init__(self):
@@ -91,7 +93,7 @@ class GridSummary():
 
     #----------------------------------------------------------------------
     # 各gridの結果に対してfuncを適用してlistに格納，indexとともに返却
-    def apply_grid(self, func, postfix=''):
+    def apply_grid(self, func, args=None, postfix=''):
         if self.vars is None:
             return None
 
@@ -107,7 +109,7 @@ class GridSummary():
             result_file = "%s/%s_%d_result%s.tsv" % (base_path, base_name, cnt, postfix)
             result = pd.read_csv(result_file, sep='\t')
             # 結果にfuncを適用して結果を格納
-            ret.append(func(result))
+            ret.append(func(result, args))
 
         return ret, index
 
@@ -119,12 +121,22 @@ def arg_parser():
     ap.add_argument("param_file", type=str, action="store",
                     help="parameter combinations info file",
                     )
+    ap.add_argument("truth_file", type=str, action="store",
+                    help="ground truth filename",
+                    )
+    ap.add_argument("-o", "--output", type=str, action="store",
+                    help="output filename",
+                    )
     return ap
 
 #----------------------------------------------------------------------
-def summarize(result):
+def summarize(result, args=None):
+    e = eval.Eval(args[0], result)
+    e.summarize()
     ret = {}
-    ret['detect_rate'] = np.sum(result.detect) / len(result)
+    ret['tp'] = len(e.tp())
+    ret['fn'] = len(e.fn())
+    ret['fp'] = len(e.fp())
 
     return ret
 
@@ -136,13 +148,29 @@ if __name__ == '__main__':
     # grid searchクラスをインスタンス化
     g = GridSummary()
 
+    # ground truthデータの読み込み
+    truth = pd.read_csv(args.truth_file, delimiter='\t')
+
     # パラメータ情報を読み込み
     g.load_grid(args.param_file)
 
     # 集計
-    ret, index = g.apply_grid(summarize)
+    ret, index = g.apply_grid(summarize, (truth,))
     ret = pd.DataFrame(ret, index=index)
     # 結果を連結（きちんと一致するもののみを残す）
     g.param = pd.concat([g.param, ret], axis=1, join='inner')
 
-    print(g.param)
+    # precision, recall, f1-score
+    g.param['precision'] = g.param.tp / (g.param.tp + g.param.fp)
+    g.param['recall']    = g.param.tp / (g.param.tp + g.param.fn)
+    g.param['f1_score']  = 2 * g.param.precision * g.param.recall / (g.param.precision + g.param.recall)
+
+    if args.output is None:
+        print(g.param)
+    else:
+        with open(args.output, 'w') as f:
+            f.write('#')
+            g.param.to_csv(f,
+                           sep='\t',
+                           na_rep='-',
+                           )
