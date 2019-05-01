@@ -9,6 +9,8 @@
 import numpy as np
 import pandas as pd
 
+import eval
+
 #==========================================================================
 class Eval():
     def __init__(self, truth, est, time_thresh=0.6):
@@ -16,31 +18,8 @@ class Eval():
         self.est = est
         self.time_thresh = time_thresh
 
-        # add column for detection mark in truth data
-        self.truth['detected'] = False
-
-        return
-
-    #----------------------------------------------------------------------
-    def summarize(self):
-        if not 'detected' in self.est.columns:
-            return None
-
-        # true positive
-        tp = self.est[self.est.detect & self.est.detected]
-        # false negative
-        fn = self.truth[~self.truth.detected]
-        # false positive
-        fp = self.est[self.est.detect & ~self.est.detected]
-
-        return tp, fn, fp
-
-    #----------------------------------------------------------------------
-    def eval_detection(self):
-        # check if execution is first time
-        if 'dir' in self.est.columns:
-            return True
-
+        # drop useless rows
+        self.est = self.est[self.est.detect]
         # drop unused columns
         self.est = self.est.drop([
             'start',
@@ -51,29 +30,68 @@ class Eval():
             'in_num',
             ], axis=1)
 
+        return
+
+    #----------------------------------------------------------------------
+    def summarize(self):
+        self.eval_detection()
+        tp = self.est.loc[self.est.detect & self.est.correct]
+        fn = self.truth.loc[~self.truth.detect]
+        fp = self.est.loc[self.est.detect & ~self.est.correct]
+        self.merged = pd.concat([tp, fn, fp], join='inner').sort_values('t0').reset_index(drop=True)
+        return self.merged
+
+    #----------------------------------------------------------------------
+    def tp(self):
+        if self.merged is None:
+            return None
+        return self.merged.loc[self.merged.detect & self.merged.correct]
+
+    #--------------------------------------------------
+    def fn(self):
+        if self.merged is None:
+            return None
+        return self.merged.loc[~self.merged.detect]
+
+    #--------------------------------------------------
+    def fp(self):
+        if self.merged is None:
+            return None
+        return self.merged.loc[self.merged.detect & ~self.merged.correct]
+
+    #----------------------------------------------------------------------
+    def eval_detection(self):
+        # add columns for detection mark, correct detection mark, and vehicle speed in truth data
+        self.truth['detect'] = False
+        self.truth['correct'] = True
+        self.truth['v'] = None
+        # add columns for correct detection mark in estimation data
+        self.est['correct'] = False
+
         # add column for direction
         self.est['dir'] = self.est.apply(lambda x: 'L2R' if x.v >= 0 else 'R2L', axis=1)
+        # retrieve vehicle type for correct detections
+        self.est['type'] = self.est.apply(self.single_eval, axis=1)
 
-        self.est['detected'] = self.est.apply(self.single_eval, axis=1)
+        # check if detection is correct based on whether type is available
+        self.est.loc[~pd.isnull(self.est.type), 'correct'] = True
+
         return True
 
     #----------------------------------------------------------------------
     def single_eval(self, s):
-        if not s.detect:
-            return False
-
         # calculate time difference
-        timediff = (np.abs(self.truth[(self.truth.dir == s.dir) & ~self.truth.detected].time - s.t0)).sort_values()
+        timediff = (np.abs(self.truth[(self.truth.dir == s.dir) & ~self.truth.detect].t0 - s.t0)).sort_values()
         if len(timediff) == 0:
-            return False
+            return None
 
         # cannot find estimated vehicle in a truth data set
         if timediff.iloc[0] > self.time_thresh:
-            return False
+            return None
 
         # found
-        self.truth.loc[timediff.index[0], 'detected'] = True
-        return True
+        self.truth.loc[timediff.index[0], 'detect'] = True
+        return self.truth.loc[timediff.index[0], 'type']
 
 #==========================================================================
 # handle arguments
@@ -102,13 +120,17 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     # load ground truth data
-    truth = pd.read_csv(args.truth_file, delimiter='\t').rename({'#time': 'time'}, axis=1)
+    truth = pd.read_csv(args.truth_file, delimiter='\t').rename({'#time': 't0'}, axis=1)
     # load estimated detection results
     est = pd.read_csv(args.est_file, delimiter='\t').rename({'#start': 'start'}, axis=1)
 
-    e = Eval(truth, est, args.time_thresh)
-    e.eval_detection()
+    e = eval.Eval(truth, est, args.time_thresh)
+    e.summarize()
 
-    evals = e.summarize()
-    if evals is not None:
-        tp, fn, fp = evals
+    if args.output is not None:
+        with open(args.output, 'w') as f:
+            f.write('#')
+            e.merged.to_csv(f,
+                            sep='\t',
+                            na_rep='-',
+                            )
