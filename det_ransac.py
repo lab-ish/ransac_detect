@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 
 #======================================================================
 class Detect():
-    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, win_rate=[0.9, 0.60], fit_thresh=[0.25, 0.1]):
+    def __init__(self, soundmap, window=2.0, D=0.5, L=2.0, trials=50, win_rate=[0.85, 0.60], fit_thresh=[0.25, 0.1]):
         self.soundmap   = soundmap        # matrix with two columns of time and sound_delay_time
         self.window     = window          # time window for detection
         self.D          = D               # mic separation

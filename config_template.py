@@ -22,7 +22,7 @@ window = 2.0
 # 最終fitting windowを決めるためのsound delay割合
 #   max sound delay (D/c) に対してこの倍率のsound delayになるところを
 #   速度vから近似計算してfittingのwindowにする
-fit_win_rate = 0.9
+fit_win_rate = 0.85
 
 # 検出判定windowを決めるためのsound delay割合
 #   fitting時の中心部の判定にも利用する
