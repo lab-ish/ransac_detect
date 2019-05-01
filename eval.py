@@ -6,6 +6,7 @@
 # DO NOT REDISTRIBUTE THIS PROGRAM NOR A PART OF THIS PROGRAM.
 #
 
+import re
 import numpy as np
 import pandas as pd
 
@@ -14,8 +15,9 @@ import eval
 #==========================================================================
 class Eval():
     def __init__(self, truth, est, time_thresh=0.6):
-        self.truth = truth
-        self.est = est
+        # strip comment mark in column name
+        self.truth = self.strip_colname_comment(truth).rename(columns={'time': 't0'})
+        self.est = self.strip_colname_comment(est)
         self.time_thresh = time_thresh
 
         # drop useless rows
@@ -31,6 +33,12 @@ class Eval():
             ], axis=1)
 
         return
+
+    #----------------------------------------------------------------------
+    def strip_colname_comment(self, df):
+        # カラム名の最初を補正
+        first_col = df.columns[0]
+        return df.rename(columns={first_col: re.sub('#[ ]*', '', first_col)})
 
     #----------------------------------------------------------------------
     def summarize(self):
@@ -120,9 +128,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     # load ground truth data
-    truth = pd.read_csv(args.truth_file, delimiter='\t').rename({'#time': 't0'}, axis=1)
+    truth = pd.read_csv(args.truth_file, delimiter='\t')
     # load estimated detection results
-    est = pd.read_csv(args.est_file, delimiter='\t').rename({'#start': 'start'}, axis=1)
+    est = pd.read_csv(args.est_file, delimiter='\t')
 
     e = eval.Eval(truth, est, args.time_thresh)
     e.summarize()
