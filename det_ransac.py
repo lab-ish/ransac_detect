@@ -209,7 +209,7 @@ class Detect():
 
         fig = plt.figure()
         #------------------------------
-        if os.path.splitext(plotfile)[1] == "eps":
+        if os.path.splitext(plotfile)[1] == ".eps":
             plt.rcParams['font.family'] = 'Times New Roman' # 全体のフォント
             plt.rcParams['font.size'] = 18                  # フォントサイズ
             plt.rcParams['axes.linewidth'] = 1              # 軸の太さ
@@ -228,8 +228,9 @@ class Detect():
         else:
             plt.plot(self.soundmap[close_pts,0], self.soundmap[close_pts,1], 'y.')
         plt.plot(orig_soundmap[target,0], curve_points, '-')
-        plt.vlines(opt[1] - det_win, -1.55, 1.55, colors='k', linestyles='dashed')
-        plt.vlines(opt[1] + det_win, -1.55, 1.55, colors='k', linestyles='dashed')
+        if os.path.splitext(plotfile)[1] != ".eps":
+            plt.vlines(opt[1] - det_win, -1.55, 1.55, colors='k', linestyles='dashed')
+            plt.vlines(opt[1] + det_win, -1.55, 1.55, colors='k', linestyles='dashed')
         plt.savefig(plotfile, bbox_inches='tight')
         plt.close()
 

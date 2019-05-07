@@ -26,7 +26,7 @@ def arg_parser():
     ap.add_argument("-p", "--plot", action="store",
                     type=str,
                     default=None,
-                    help="Plot output filename base",
+                    help="Plot output filename",
                     )
     ap.add_argument("-s", "--step", action="store",
                     type=float,
@@ -43,10 +43,10 @@ def arg_parser():
                     default=2.0,
                     help="Detection time window",
                     )
-    ap.add_argument("-l", "--limit", action="store",
+    ap.add_argument("-a", "--at", action="store",
                     type=str,
                     default=None,
-                    help="Limit range of analysis by time as \"[start:end]\" or \"start\"",
+                    help="analysis start time",
                     )
     return ap
 
@@ -61,16 +61,8 @@ if __name__ == '__main__':
     r = det_ransac.Detect(soundmap, window=args.window, trials=args.trials)
 
     start = 0.
-    end = r.soundmap[-1,0]
-    if args.limit is not None:
-        limit = args.limit.replace("[", "").replace("]", "")
-        rng = limit.split(":")
-        if len(rng) <= 1:
-            start = float(rng[0])
-            end   = start + args.step/2
-        else:
-            start = float(rng[0])
-            end   = float(rng[1])
+    if args.at is not None:
+        start = float(args.at)
 
     # labels for columns in opts
     labels = ['v', 't0', 'detect',
@@ -82,12 +74,11 @@ if __name__ == '__main__':
               ]
     df = pd.DataFrame(columns=labels)
     df.index.name = 'start'
-    for s in np.arange(start, end, args.step):
-        o = r.detect(s, args.plot + '%.2f.png' % s)
-        if o is not None:
-            result = {k:v for k,v in o.items() if k in labels}
-            result['in_num'] = o['pt_in'].shape[0]
-            df = df.append(pd.Series(result, name=s))
+    o = r.detect(start, args.plot)
+    if o is not None:
+        result = {k:v for k,v in o.items() if k in labels}
+        result['in_num'] = o['pt_in'].shape[0]
+        df = df.append(pd.Series(result, name=start))
 
     if args.outfile is not None:
         with open(args.outfile, "w") as f:
